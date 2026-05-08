@@ -113,6 +113,8 @@ describe("App event flow", () => {
     expect(screen.getByText("active v1")).toBeInTheDocument();
     expect(screen.getByText("Single Buffer: 1")).toBeInTheDocument();
     expect(screen.getByText("Double Buffer: 1")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Tensor Inspector/i }));
     expect(screen.getByTestId("memory-panel")).toHaveTextContent("tensors-count:1");
 
     act(() => {
@@ -140,6 +142,11 @@ describe("App event flow", () => {
     await waitFor(() => {
       expect(screen.getByText("global v2")).toBeInTheDocument();
       expect(screen.getByText("active v2")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Observability/i }));
+
+    await waitFor(() => {
       expect(screen.getByTestId("versioned-dashboard")).toHaveTextContent("metrics-count:1");
       expect(screen.getByTestId("versioned-dashboard")).toHaveTextContent("commits-count:2");
       expect(screen.getByText("backend: simulated-hal-ffi")).toBeInTheDocument();
@@ -149,6 +156,7 @@ describe("App event flow", () => {
   it("triggers atomic swap command from UI action", async () => {
     render(<App />);
     await screen.findByText("global v1");
+    fireEvent.click(screen.getByRole("button", { name: /Runtime Center/i }));
 
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "mocked-swap" }));
@@ -159,9 +167,39 @@ describe("App event flow", () => {
     });
   });
 
+  it("switches workspace views from the sidebar and header actions", async () => {
+    render(<App />);
+    await screen.findByText("global v1");
+
+    expect(screen.getByRole("heading", { name: "SPTorch Studio 启动台", level: 1 })).toBeInTheDocument();
+    expect(screen.getByText("从模板创建工程、连接 Runtime、启动训练、观测模型演化。")).toBeInTheDocument();
+    expect(screen.getByText("资源与会话")).toBeInTheDocument();
+    expect(screen.getByText("Cloud GPU Runtime")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Tensor 可观测/i }));
+    expect(screen.getByRole("heading", { name: "Tensor Inspector", level: 1 })).toBeInTheDocument();
+    expect(screen.getByTestId("memory-panel")).toHaveTextContent("tensors-count:1");
+
+    fireEvent.click(screen.getByRole("button", { name: /Workspace/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Runtime 热切换/i }));
+    expect(screen.getByRole("heading", { name: "Runtime Center", level: 1 })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Model Lab/i }));
+    expect(screen.getByText("Model Lab 工作区")).toBeInTheDocument();
+    expect(screen.getByText("Model Run Queue")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    expect(screen.getByRole("heading", { name: "Runtime Center", level: 1 })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Doctor" }));
+    expect(screen.getByRole("heading", { name: "Toolchain Manager", level: 1 })).toBeInTheDocument();
+    expect(screen.getByText("Toolchain Doctor")).toBeInTheDocument();
+  });
+
   it("keeps latest version on commit and handles done fence signal", async () => {
     render(<App />);
     await screen.findByText("global v1");
+    fireEvent.click(screen.getByRole("button", { name: /Observability/i }));
 
     act(() => {
       commitHandler?.({ version_id: 3, parent_version: 1, committed_at_ms: 12, reason: "commit_1" });
@@ -179,6 +217,7 @@ describe("App event flow", () => {
   it("deduplicates commit timeline by version_id", async () => {
     render(<App />);
     await screen.findByText("global v1");
+    fireEvent.click(screen.getByRole("button", { name: /Observability/i }));
 
     act(() => {
       commitHandler?.({ version_id: 4, parent_version: 1, committed_at_ms: 13, reason: "commit_2" });
@@ -195,6 +234,7 @@ describe("App event flow", () => {
   it("recovers UI swapping state on fence Error signal", async () => {
     render(<App />);
     await screen.findByText("global v1");
+    fireEvent.click(screen.getByRole("button", { name: /Runtime Center/i }));
 
     const btnBefore = screen.getByRole("button", { name: "mocked-swap" });
     expect(btnBefore).toBeEnabled();
