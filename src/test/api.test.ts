@@ -18,6 +18,7 @@ import {
   onHardware,
   onMetrics,
   onVersionCommit,
+  rollbackToVersion,
   startEvolutionStream,
   triggerAtomicSwap
 } from "../api";
@@ -38,6 +39,14 @@ describe("api bridge", () => {
     expect(invokeMock).toHaveBeenNthCalledWith(1, "get_engine_status");
     expect(invokeMock).toHaveBeenNthCalledWith(2, "start_evolution_stream");
     expect(invokeMock).toHaveBeenNthCalledWith(3, "trigger_atomic_swap");
+  });
+
+  it("passes targetVersion through to rollback_to_version", async () => {
+    invokeMock.mockResolvedValue({ version_id: 5 });
+
+    await rollbackToVersion(2);
+
+    expect(invokeMock).toHaveBeenCalledWith("rollback_to_version", { targetVersion: 2 });
   });
 
   it("registers listeners on expected studio event channels", async () => {

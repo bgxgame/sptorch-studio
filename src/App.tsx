@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { triggerAtomicSwap } from "./api";
+import { rollbackToVersion, triggerAtomicSwap } from "./api";
 import { useDevTasks } from "./hooks/useDevTasks";
 import { useEvolutionStream } from "./hooks/useEvolutionStream";
 import Sidebar, { SectionId, sections } from "./layout/Sidebar";
@@ -12,6 +12,7 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<SectionId>("launchpad");
   const [activeTab, setActiveTab] = useState<ObservatoryTab>("metrics");
   const [tasksDrawerOpen, setTasksDrawerOpen] = useState(false);
+  const [rollbackError, setRollbackError] = useState<string | null>(null);
 
   const stream = useEvolutionStream();
   const devTasks = useDevTasks();
@@ -22,6 +23,15 @@ export default function App() {
   const handleSwap = async () => {
     stream.setSwapping(true);
     await triggerAtomicSwap();
+  };
+
+  const handleRollback = async (targetVersion: number) => {
+    setRollbackError(null);
+    try {
+      await rollbackToVersion(targetVersion);
+    } catch (err) {
+      setRollbackError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const openObservatory = (tab: ObservatoryTab) => {
@@ -55,6 +65,8 @@ export default function App() {
             hardware={stream.hardware}
             swapping={stream.swapping}
             onSwap={handleSwap}
+            onRollback={handleRollback}
+            rollbackError={rollbackError}
           />
         ) : (
           <LaunchpadPage

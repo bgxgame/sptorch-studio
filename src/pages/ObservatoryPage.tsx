@@ -18,6 +18,8 @@ interface Props {
   hardware: HardwareState | null;
   swapping: boolean;
   onSwap: () => Promise<void> | void;
+  onRollback: (targetVersion: number) => Promise<void>;
+  rollbackError: string | null;
 }
 
 const tabs: Array<{ id: ObservatoryTab; label: string; icon: typeof LayoutDashboard }> = [
@@ -36,7 +38,9 @@ export default function ObservatoryPage({
   fence,
   hardware,
   swapping,
-  onSwap
+  onSwap,
+  onRollback,
+  rollbackError
 }: Props) {
   const policies = status?.layer_policies ?? [];
 
@@ -45,7 +49,12 @@ export default function ObservatoryPage({
       case "versions":
         return (
           <section className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_1fr]">
-            <VersionGraph commits={commits} />
+            <VersionGraph
+              commits={commits}
+              activeVersion={status?.active_version ?? null}
+              onRollback={onRollback}
+              rollbackError={rollbackError}
+            />
             <FactsPanel
               title="Version Operations"
               icon={GitBranch}

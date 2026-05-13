@@ -25,6 +25,10 @@ export async function triggerAtomicSwap(): Promise<void> {
   return invoke<void>("trigger_atomic_swap");
 }
 
+export async function rollbackToVersion(targetVersion: number): Promise<VersionNode> {
+  return invoke<VersionNode>("rollback_to_version", { targetVersion });
+}
+
 export async function listTaskCommands(): Promise<TaskCommandDto[]> {
   return invoke<TaskCommandDto[]>("list_task_commands");
 }

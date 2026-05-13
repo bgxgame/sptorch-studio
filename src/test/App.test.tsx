@@ -4,7 +4,23 @@ import App from "../App";
 import type { EvolutionMetrics, FenceState, HardwareState, VersionNode } from "../types";
 
 vi.mock("../components/VersionGraph", () => ({
-  default: () => <div data-testid="version-graph">version-graph</div>
+  default: ({
+    activeVersion,
+    onRollback,
+    rollbackError
+  }: {
+    activeVersion?: number | null;
+    onRollback?: (target: number) => void;
+    rollbackError?: string | null;
+  }) => (
+    <div data-testid="version-graph">
+      <div>active:{activeVersion ?? "none"}</div>
+      {rollbackError && <div>rollback-error:{rollbackError}</div>}
+      <button type="button" onClick={() => onRollback?.(2)}>
+        mock-rollback-to-2
+      </button>
+    </div>
+  )
 }));
 
 vi.mock("../components/MetricsStream", () => ({
@@ -30,6 +46,7 @@ vi.mock("../components/FencePanel", () => ({
 const getEngineStatusMock = vi.fn();
 const startEvolutionStreamMock = vi.fn();
 const triggerAtomicSwapMock = vi.fn();
+const rollbackToVersionMock = vi.fn();
 const listTaskCommandsMock = vi.fn();
 const listTasksMock = vi.fn();
 const getTaskLogsMock = vi.fn();
@@ -78,6 +95,7 @@ vi.mock("../api", () => ({
   getEngineStatus: (...args: unknown[]) => getEngineStatusMock(...args),
   startEvolutionStream: (...args: unknown[]) => startEvolutionStreamMock(...args),
   triggerAtomicSwap: (...args: unknown[]) => triggerAtomicSwapMock(...args),
+  rollbackToVersion: (...args: unknown[]) => rollbackToVersionMock(...args),
   listTaskCommands: (...args: unknown[]) => listTaskCommandsMock(...args),
   listTasks: (...args: unknown[]) => listTasksMock(...args),
   getTaskLogs: (...args: unknown[]) => getTaskLogsMock(...args),
@@ -131,6 +149,12 @@ describe("App event flow", () => {
     });
     startEvolutionStreamMock.mockResolvedValue(undefined);
     triggerAtomicSwapMock.mockResolvedValue(undefined);
+    rollbackToVersionMock.mockResolvedValue({
+      version_id: 4,
+      parent_version: 3,
+      committed_at_ms: 99,
+      reason: "rollback_to_v2"
+    });
     listTaskCommandsMock.mockResolvedValue([
       { command_id: "npm_test", label: "npm run test", description: "Run frontend Vitest suite", resource: "Local CPU Runtime" },
       { command_id: "gpu_probe", label: "nvidia-smi", description: "Probe local GPU runtime availability", resource: "SPTorch HAL Backend" }
@@ -370,5 +394,28 @@ describe("App event flow", () => {
 
     await openDevTasksDrawer();
     expect(screen.queryByText("Runtime 资源")).not.toBeInTheDocument();
+  });
+
+  it("invokes rollback from the Versions tab and surfaces the API error", async () => {
+    render(<App />);
+    await screen.findByText("global v1");
+
+    await goToObservatoryTab(/Versions/i);
+    expect(screen.getByTestId("version-graph")).toHaveTextContent("active:1");
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /mock-rollback-to-2/i }));
+    });
+    await waitFor(() => {
+      expect(rollbackToVersionMock).toHaveBeenCalledWith(2);
+    });
+
+    rollbackToVersionMock.mockRejectedValueOnce(new Error("version 2 not in chain"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /mock-rollback-to-2/i }));
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("version-graph")).toHaveTextContent("rollback-error:version 2 not in chain");
+    });
   });
 });

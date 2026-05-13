@@ -95,6 +95,30 @@ async fn test_live_evolution_event_bus_sequence_100_messages() {
 }
 
 #[test]
+fn test_rollback_appends_new_commit_and_updates_active() {
+    let bridge = make_bridge();
+    bridge.commit_version("step_2").expect("commit v2");
+    bridge.commit_version("step_3").expect("commit v3");
+
+    let rolled = bridge.rollback_to_version(2).expect("rollback");
+    assert_eq!(rolled.version_id, 4);
+    assert_eq!(rolled.parent_version, Some(3));
+    assert!(rolled.reason.contains("rollback_to_v2"));
+
+    let snap = bridge.snapshot_status().expect("snap");
+    assert_eq!(snap.active_version, 4);
+    assert_eq!(snap.global_version, 4);
+}
+
+#[test]
+fn test_rollback_rejects_unknown_and_current_version() {
+    let bridge = make_bridge();
+    assert!(bridge.rollback_to_version(42).is_err());
+    let active = bridge.snapshot_status().expect("snap").active_version;
+    assert!(bridge.rollback_to_version(active).is_err());
+}
+
+#[test]
 fn test_apply_commit_node_updates_storage() {
     let bridge = make_bridge();
     let commit = VersionNode {

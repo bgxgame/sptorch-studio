@@ -87,6 +87,27 @@ impl EngineBridge {
         Ok(node)
     }
 
+    pub fn rollback_to_version(&self, target: u64) -> Result<VersionNode, String> {
+        let mut guard = self.storage.write().map_err(|_| "storage lock poisoned".to_string())?;
+        if !guard.chain.iter().any(|n| n.version_id == target) {
+            return Err(format!("version {target} not in chain"));
+        }
+        if guard.active_version == target {
+            return Err(format!("already at version {target}"));
+        }
+        let parent = Some(guard.active_version);
+        guard.global_version += 1;
+        guard.active_version = guard.global_version;
+        let node = VersionNode {
+            version_id: guard.active_version,
+            parent_version: parent,
+            committed_at_ms: now_ms(),
+            reason: format!("rollback_to_v{target}"),
+        };
+        guard.chain.push(node.clone());
+        Ok(node)
+    }
+
     pub fn trigger_atomic_swap_simulated(&self) -> Result<Vec<FenceState>, String> {
         let phases = [
             (FencePhase::Prepare, 0.15, 8, "prepare swap"),
@@ -191,6 +212,17 @@ pub async fn start_evolution_stream(app: tauri::AppHandle, state: tauri::State<'
 }
 
 #[tauri::command]
+pub async fn rollback_to_version(
+    target_version: u64,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+) -> Result<VersionNode, String> {
+    let node = state.bridge.rollback_to_version(target_version)?;
+    let _ = app.emit(EVENT_VERSION_COMMIT, &node);
+    Ok(node)
+}
+
+#[tauri::command]
 pub async fn trigger_atomic_swap(app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> Result<(), String> {
     let fence_states = state.bridge.trigger_atomic_swap_simulated()?;
 
@@ -218,6 +250,38 @@ pub async fn trigger_atomic_swap(app: tauri::AppHandle, state: tauri::State<'_, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_rollback_creates_new_commit_pointing_to_target() {
+        let bridge = EngineBridge::new(Arc::new(RwLock::new(bootstrap_default_storage())));
+        let v2 = bridge.commit_version("step_2").expect("commit v2");
+        let v3 = bridge.commit_version("step_3").expect("commit v3");
+        assert_eq!(v3.version_id, 3);
+
+        let rolled = bridge.rollback_to_version(v2.version_id).expect("rollback");
+        assert_eq!(rolled.version_id, 4);
+        assert_eq!(rolled.parent_version, Some(3));
+        assert_eq!(rolled.reason, "rollback_to_v2");
+
+        let guard = bridge.storage.read().expect("storage read");
+        assert_eq!(guard.active_version, 4);
+        assert_eq!(guard.global_version, 4);
+    }
+
+    #[test]
+    fn test_rollback_rejects_unknown_version() {
+        let bridge = EngineBridge::new(Arc::new(RwLock::new(bootstrap_default_storage())));
+        let err = bridge.rollback_to_version(99).expect_err("must reject");
+        assert!(err.contains("not in chain"));
+    }
+
+    #[test]
+    fn test_rollback_rejects_current_version() {
+        let bridge = EngineBridge::new(Arc::new(RwLock::new(bootstrap_default_storage())));
+        let active = bridge.snapshot_status().expect("snap").active_version;
+        let err = bridge.rollback_to_version(active).expect_err("must reject");
+        assert!(err.contains("already at"));
+    }
 
     #[test]
     fn test_apply_commit_node_idempotent() {
