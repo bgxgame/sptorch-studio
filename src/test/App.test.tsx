@@ -3,13 +3,13 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import App from "../App";
 import type { EvolutionMetrics, FenceState, HardwareState, VersionNode } from "../types";
 
-vi.mock("../components/AutogradVersionGraph", () => ({
-  default: () => <div data-testid="autograd-graph">autograd-graph</div>
+vi.mock("../components/VersionGraph", () => ({
+  default: () => <div data-testid="version-graph">version-graph</div>
 }));
 
-vi.mock("../components/VersionedDashboard", () => ({
+vi.mock("../components/MetricsStream", () => ({
   default: ({ metrics, commits }: { metrics: EvolutionMetrics[]; commits: VersionNode[] }) => (
-    <div data-testid="versioned-dashboard">
+    <div data-testid="metrics-stream">
       <div>metrics-count:{metrics.length}</div>
       <div>commits-count:{commits.length}</div>
       <div>latest-loss:{metrics.at(-1)?.loss?.toFixed(4) ?? "-"}</div>
@@ -17,26 +17,33 @@ vi.mock("../components/VersionedDashboard", () => ({
   )
 }));
 
-vi.mock("../components/MemorySnapshotPanel", () => ({
-  default: ({ tensors }: { tensors: unknown[] }) => <div data-testid="memory-panel">tensors-count:{tensors.length}</div>
+vi.mock("../components/TensorMap", () => ({
+  default: ({ tensors }: { tensors: unknown[] }) => <div data-testid="tensor-map">tensors-count:{tensors.length}</div>
 }));
 
-vi.mock("../components/HardwareFencePanel", () => ({
-  default: ({ onSwap, swapping }: { onSwap: () => void; swapping: boolean }) => (
-    <button type="button" onClick={onSwap} disabled={swapping}>
-      {swapping ? "mocked-swapping" : "mocked-swap"}
-    </button>
+vi.mock("../components/FencePanel", () => ({
+  default: ({ swapping }: { onSwap: () => void; swapping: boolean }) => (
+    <div data-testid="fence-panel">fence-panel:{swapping ? "swapping" : "idle"}</div>
   )
 }));
 
 const getEngineStatusMock = vi.fn();
 const startEvolutionStreamMock = vi.fn();
 const triggerAtomicSwapMock = vi.fn();
+const listTaskCommandsMock = vi.fn();
+const listTasksMock = vi.fn();
+const getTaskLogsMock = vi.fn();
+const getRuntimeResourcesMock = vi.fn();
+const startTaskMock = vi.fn();
+const cancelTaskMock = vi.fn();
 
 let metricsHandler: ((m: EvolutionMetrics) => void) | null = null;
 let commitHandler: ((v: VersionNode) => void) | null = null;
 let fenceHandler: ((f: FenceState) => void) | null = null;
 let hardwareHandler: ((h: HardwareState) => void) | null = null;
+let taskUpdatedHandler: ((task: unknown) => void) | null = null;
+let taskLogHandler: ((log: unknown) => void) | null = null;
+let runtimeResourcesHandler: ((resources: unknown[]) => void) | null = null;
 
 const onMetricsMock = vi.fn(async (cb: (m: EvolutionMetrics) => void) => {
   metricsHandler = cb;
@@ -54,15 +61,36 @@ const onHardwareMock = vi.fn(async (cb: (h: HardwareState) => void) => {
   hardwareHandler = cb;
   return () => undefined;
 });
+const onTaskUpdatedMock = vi.fn(async (cb: (task: unknown) => void) => {
+  taskUpdatedHandler = cb;
+  return () => undefined;
+});
+const onTaskLogMock = vi.fn(async (cb: (log: unknown) => void) => {
+  taskLogHandler = cb;
+  return () => undefined;
+});
+const onRuntimeResourcesMock = vi.fn(async (cb: (resources: unknown[]) => void) => {
+  runtimeResourcesHandler = cb;
+  return () => undefined;
+});
 
 vi.mock("../api", () => ({
   getEngineStatus: (...args: unknown[]) => getEngineStatusMock(...args),
   startEvolutionStream: (...args: unknown[]) => startEvolutionStreamMock(...args),
   triggerAtomicSwap: (...args: unknown[]) => triggerAtomicSwapMock(...args),
+  listTaskCommands: (...args: unknown[]) => listTaskCommandsMock(...args),
+  listTasks: (...args: unknown[]) => listTasksMock(...args),
+  getTaskLogs: (...args: unknown[]) => getTaskLogsMock(...args),
+  getRuntimeResources: (...args: unknown[]) => getRuntimeResourcesMock(...args),
+  startTask: (...args: unknown[]) => startTaskMock(...args),
+  cancelTask: (...args: unknown[]) => cancelTaskMock(...args),
   onMetrics: (...args: unknown[]) => onMetricsMock(...args),
   onVersionCommit: (...args: unknown[]) => onVersionCommitMock(...args),
   onFence: (...args: unknown[]) => onFenceMock(...args),
-  onHardware: (...args: unknown[]) => onHardwareMock(...args)
+  onHardware: (...args: unknown[]) => onHardwareMock(...args),
+  onTaskUpdated: (...args: unknown[]) => onTaskUpdatedMock(...args),
+  onTaskLog: (...args: unknown[]) => onTaskLogMock(...args),
+  onRuntimeResources: (...args: unknown[]) => onRuntimeResourcesMock(...args)
 }));
 
 describe("App event flow", () => {
@@ -71,6 +99,9 @@ describe("App event flow", () => {
     commitHandler = null;
     fenceHandler = null;
     hardwareHandler = null;
+    taskUpdatedHandler = null;
+    taskLogHandler = null;
+    runtimeResourcesHandler = null;
 
     getEngineStatusMock.mockResolvedValue({
       global_version: 1,
@@ -100,11 +131,50 @@ describe("App event flow", () => {
     });
     startEvolutionStreamMock.mockResolvedValue(undefined);
     triggerAtomicSwapMock.mockResolvedValue(undefined);
+    listTaskCommandsMock.mockResolvedValue([
+      { command_id: "npm_test", label: "npm run test", description: "Run frontend Vitest suite", resource: "Local CPU Runtime" },
+      { command_id: "gpu_probe", label: "nvidia-smi", description: "Probe local GPU runtime availability", resource: "SPTorch HAL Backend" }
+    ]);
+    listTasksMock.mockResolvedValue([]);
+    getTaskLogsMock.mockResolvedValue([]);
+    getRuntimeResourcesMock.mockResolvedValue([
+      { name: "Local CPU Runtime", status: "idle", detail: "local task runner", queue_depth: 0, online: true },
+      { name: "Cloud GPU Runtime", status: "planned", detail: "planned cloud gpu", queue_depth: 0, online: false }
+    ]);
+    startTaskMock.mockResolvedValue({
+      task_id: 1,
+      command_id: "npm_test",
+      label: "npm run test",
+      resource: "Local CPU Runtime",
+      status: "Queued",
+      exit_code: null,
+      started_at_ms: null,
+      finished_at_ms: null
+    });
+    cancelTaskMock.mockResolvedValue({
+      task_id: 1,
+      command_id: "npm_test",
+      label: "npm run test",
+      resource: "Local CPU Runtime",
+      status: "Canceled",
+      exit_code: -1,
+      started_at_ms: 1,
+      finished_at_ms: 2
+    });
   });
 
   afterEach(() => {
     vi.clearAllMocks();
   });
+
+  async function goToObservatoryTab(label: RegExp) {
+    fireEvent.click(screen.getByRole("button", { name: /Observatory/i, pressed: false }));
+    fireEvent.click(screen.getByRole("button", { name: label }));
+  }
+
+  async function openDevTasksDrawer() {
+    fireEvent.click(screen.getByRole("button", { name: /Dev Tasks/i }));
+  }
 
   it("loads initial status and reacts to metrics/commit/hardware events", async () => {
     render(<App />);
@@ -114,8 +184,8 @@ describe("App event flow", () => {
     expect(screen.getByText("Single Buffer: 1")).toBeInTheDocument();
     expect(screen.getByText("Double Buffer: 1")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /Tensor Inspector/i }));
-    expect(screen.getByTestId("memory-panel")).toHaveTextContent("tensors-count:1");
+    await goToObservatoryTab(/Tensors/i);
+    expect(screen.getByTestId("tensor-map")).toHaveTextContent("tensors-count:1");
 
     act(() => {
       metricsHandler?.({
@@ -144,62 +214,95 @@ describe("App event flow", () => {
       expect(screen.getByText("active v2")).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Observability/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Metrics/i, pressed: false }));
 
     await waitFor(() => {
-      expect(screen.getByTestId("versioned-dashboard")).toHaveTextContent("metrics-count:1");
-      expect(screen.getByTestId("versioned-dashboard")).toHaveTextContent("commits-count:2");
+      expect(screen.getByTestId("metrics-stream")).toHaveTextContent("metrics-count:1");
+      expect(screen.getByTestId("metrics-stream")).toHaveTextContent("commits-count:2");
       expect(screen.getByText("backend: simulated-hal-ffi")).toBeInTheDocument();
     });
   });
 
-  it("triggers atomic swap command from UI action", async () => {
+  it("triggers atomic swap from the header action", async () => {
     render(<App />);
     await screen.findByText("global v1");
-    fireEvent.click(screen.getByRole("button", { name: /Runtime Center/i }));
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "mocked-swap" }));
+      fireEvent.click(screen.getByRole("button", { name: /^Swap$/ }));
     });
 
     await waitFor(() => {
       expect(triggerAtomicSwapMock).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("button", { name: /Swapping/i })).toBeDisabled();
     });
   });
 
-  it("switches workspace views from the sidebar and header actions", async () => {
+  it("runs a whitelisted dev task from the bottom drawer", async () => {
+    render(<App />);
+    await screen.findByText("global v1");
+
+    await openDevTasksDrawer();
+    expect(await screen.findByText("Runtime 资源")).toBeInTheDocument();
+    expect(screen.getByText("npm run test")).toBeInTheDocument();
+    expect(screen.getByText("Cloud GPU Runtime")).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /npm run test/i }));
+    });
+
+    await waitFor(() => {
+      expect(startTaskMock).toHaveBeenCalledWith("npm_test");
+      expect(screen.getByText(/#1 npm run test/)).toBeInTheDocument();
+    });
+
+    act(() => {
+      taskUpdatedHandler?.({
+        task_id: 1,
+        command_id: "npm_test",
+        label: "npm run test",
+        resource: "Local CPU Runtime",
+        status: "Running",
+        exit_code: null,
+        started_at_ms: 1,
+        finished_at_ms: null
+      });
+      taskLogHandler?.({
+        task_id: 1,
+        ts_ms: 2,
+        stream: "stdout",
+        line: "vitest running"
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Running")).toBeInTheDocument();
+      expect(screen.getByText("vitest running")).toBeInTheDocument();
+    });
+  });
+
+  it("navigates Launchpad → Observatory tabs", async () => {
     render(<App />);
     await screen.findByText("global v1");
 
     expect(screen.getByRole("heading", { name: "SPTorch Studio 启动台", level: 1 })).toBeInTheDocument();
-    expect(screen.getByText("从模板创建工程、连接 Runtime、启动训练、观测模型演化。")).toBeInTheDocument();
     expect(screen.getByText("资源与会话")).toBeInTheDocument();
-    expect(screen.getByText("Cloud GPU Runtime")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Tensor 可观测/i }));
-    expect(screen.getByRole("heading", { name: "Tensor Inspector", level: 1 })).toBeInTheDocument();
-    expect(screen.getByTestId("memory-panel")).toHaveTextContent("tensors-count:1");
+    expect(screen.getByRole("heading", { name: "Live Evolution Observatory", level: 1 })).toBeInTheDocument();
+    expect(screen.getByTestId("tensor-map")).toHaveTextContent("tensors-count:1");
 
-    fireEvent.click(screen.getByRole("button", { name: /Workspace/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Launchpad$/ }));
     fireEvent.click(screen.getByRole("button", { name: /Runtime 热切换/i }));
-    expect(screen.getByRole("heading", { name: "Runtime Center", level: 1 })).toBeInTheDocument();
+    expect(screen.getByTestId("fence-panel")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /Model Lab/i }));
-    expect(screen.getByText("Model Lab 工作区")).toBeInTheDocument();
-    expect(screen.getByText("Model Run Queue")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    expect(screen.getByRole("heading", { name: "Runtime Center", level: 1 })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Doctor" }));
-    expect(screen.getByRole("heading", { name: "Toolchain Manager", level: 1 })).toBeInTheDocument();
-    expect(screen.getByText("Toolchain Doctor")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Versions/i, pressed: false }));
+    expect(screen.getByTestId("version-graph")).toBeInTheDocument();
   });
 
   it("keeps latest version on commit and handles done fence signal", async () => {
     render(<App />);
     await screen.findByText("global v1");
-    fireEvent.click(screen.getByRole("button", { name: /Observability/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Observatory/i, pressed: false }));
 
     act(() => {
       commitHandler?.({ version_id: 3, parent_version: 1, committed_at_ms: 12, reason: "commit_1" });
@@ -210,14 +313,14 @@ describe("App event flow", () => {
     await waitFor(() => {
       expect(screen.getByText("global v4")).toBeInTheDocument();
       expect(screen.getByText("active v4")).toBeInTheDocument();
-      expect(screen.getByTestId("versioned-dashboard")).toHaveTextContent("commits-count:3");
+      expect(screen.getByTestId("metrics-stream")).toHaveTextContent("commits-count:3");
     });
   });
 
   it("deduplicates commit timeline by version_id", async () => {
     render(<App />);
     await screen.findByText("global v1");
-    fireEvent.click(screen.getByRole("button", { name: /Observability/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Observatory/i, pressed: false }));
 
     act(() => {
       commitHandler?.({ version_id: 4, parent_version: 1, committed_at_ms: 13, reason: "commit_2" });
@@ -227,25 +330,24 @@ describe("App event flow", () => {
     await waitFor(() => {
       expect(screen.getByText("global v4")).toBeInTheDocument();
       expect(screen.getByText("active v4")).toBeInTheDocument();
-      expect(screen.getByTestId("versioned-dashboard")).toHaveTextContent("commits-count:2");
+      expect(screen.getByTestId("metrics-stream")).toHaveTextContent("commits-count:2");
     });
   });
 
   it("recovers UI swapping state on fence Error signal", async () => {
     render(<App />);
     await screen.findByText("global v1");
-    fireEvent.click(screen.getByRole("button", { name: /Runtime Center/i }));
 
-    const btnBefore = screen.getByRole("button", { name: "mocked-swap" });
-    expect(btnBefore).toBeEnabled();
+    const swapBtn = screen.getByRole("button", { name: /^Swap$/ });
+    expect(swapBtn).toBeEnabled();
 
     await act(async () => {
-      fireEvent.click(btnBefore);
+      fireEvent.click(swapBtn);
     });
 
     await waitFor(() => {
       expect(triggerAtomicSwapMock).toHaveBeenCalledTimes(1);
-      expect(screen.getByRole("button", { name: "mocked-swapping" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: /Swapping/i })).toBeDisabled();
     });
 
     act(() => {
@@ -253,7 +355,20 @@ describe("App event flow", () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "mocked-swap" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: /^Swap$/ })).toBeEnabled();
     });
+  });
+
+  it("keeps the drawer closed by default and toggles it", async () => {
+    render(<App />);
+    await screen.findByText("global v1");
+
+    expect(screen.queryByText("Runtime 资源")).not.toBeInTheDocument();
+
+    await openDevTasksDrawer();
+    expect(screen.getByText("Runtime 资源")).toBeInTheDocument();
+
+    await openDevTasksDrawer();
+    expect(screen.queryByText("Runtime 资源")).not.toBeInTheDocument();
   });
 });

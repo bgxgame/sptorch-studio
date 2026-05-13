@@ -13,7 +13,7 @@ function pctChange(prev: number, curr: number): number {
   return Math.abs((curr - prev) / prev);
 }
 
-export default function VersionedDashboard({ metrics, commits }: Props) {
+export default function MetricsStream({ metrics, commits }: Props) {
   const chartRef = useRef<HTMLDivElement | null>(null);
 
   const scaleAlert = useMemo(() => {
@@ -84,7 +84,7 @@ export default function VersionedDashboard({ metrics, commits }: Props) {
       <div className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <TrendingUp size={18} className="text-cyan-300" />
-          <h2 className="text-sm font-semibold text-slate-100">Versioned Dashboard</h2>
+          <h2 className="text-sm font-semibold text-slate-100">Metrics Stream</h2>
         </div>
         {scaleAlert && (
           <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/10 px-2 py-1 text-xs text-amber-300">

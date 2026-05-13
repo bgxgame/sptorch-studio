@@ -8,7 +8,7 @@ interface Props {
   commits: VersionNode[];
 }
 
-export default function AutogradVersionGraph({ commits }: Props) {
+export default function VersionGraph({ commits }: Props) {
   const [selected, setSelected] = useState<VersionNode | null>(null);
   const hasCommits = commits.length > 0;
 
@@ -42,7 +42,7 @@ export default function AutogradVersionGraph({ commits }: Props) {
     <section className="rounded-2xl border border-slate-700/50 bg-slate-900/50 p-4">
       <div className="mb-3 flex items-center gap-2">
         <GitBranch size={18} className="text-cyan-300" />
-        <h2 className="text-sm font-semibold text-slate-100">Autograd Version Graph</h2>
+        <h2 className="text-sm font-semibold text-slate-100">Version Graph</h2>
       </div>
 
       <div className="relative h-64 rounded-xl border border-slate-700/40 bg-slate-950/50">

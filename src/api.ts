@@ -1,6 +1,17 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { EVENTS, EngineStatusDto, EvolutionMetrics, FenceState, HardwareState, VersionNode } from "./types";
+import {
+  EVENTS,
+  EngineStatusDto,
+  EvolutionMetrics,
+  FenceState,
+  HardwareState,
+  RuntimeResourceDto,
+  TaskCommandDto,
+  TaskDto,
+  TaskLogDto,
+  VersionNode
+} from "./types";
 
 export async function getEngineStatus(): Promise<EngineStatusDto> {
   return invoke<EngineStatusDto>("get_engine_status");
@@ -12,6 +23,30 @@ export async function startEvolutionStream(): Promise<void> {
 
 export async function triggerAtomicSwap(): Promise<void> {
   return invoke<void>("trigger_atomic_swap");
+}
+
+export async function listTaskCommands(): Promise<TaskCommandDto[]> {
+  return invoke<TaskCommandDto[]>("list_task_commands");
+}
+
+export async function listTasks(): Promise<TaskDto[]> {
+  return invoke<TaskDto[]>("list_tasks");
+}
+
+export async function getTaskLogs(taskId: number): Promise<TaskLogDto[]> {
+  return invoke<TaskLogDto[]>("get_task_logs", { taskId });
+}
+
+export async function getRuntimeResources(): Promise<RuntimeResourceDto[]> {
+  return invoke<RuntimeResourceDto[]>("get_runtime_resources");
+}
+
+export async function startTask(commandId: string): Promise<TaskDto> {
+  return invoke<TaskDto>("start_task", { commandId });
+}
+
+export async function cancelTask(taskId: number): Promise<TaskDto> {
+  return invoke<TaskDto>("cancel_task", { taskId });
 }
 
 export function onMetrics(cb: (m: EvolutionMetrics) => void) {
@@ -28,4 +63,16 @@ export function onFence(cb: (f: FenceState) => void) {
 
 export function onHardware(cb: (h: HardwareState) => void) {
   return listen<HardwareState>(EVENTS.HARDWARE, (e) => cb(e.payload));
+}
+
+export function onTaskUpdated(cb: (t: TaskDto) => void) {
+  return listen<TaskDto>(EVENTS.TASK_UPDATED, (e) => cb(e.payload));
+}
+
+export function onTaskLog(cb: (l: TaskLogDto) => void) {
+  return listen<TaskLogDto>(EVENTS.TASK_LOG, (e) => cb(e.payload));
+}
+
+export function onRuntimeResources(cb: (resources: RuntimeResourceDto[]) => void) {
+  return listen<RuntimeResourceDto[]>(EVENTS.RUNTIME_RESOURCE_STATE, (e) => cb(e.payload));
 }

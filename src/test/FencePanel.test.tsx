@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import HardwareFencePanel from "../components/HardwareFencePanel";
+import FencePanel from "../components/FencePanel";
 
-describe("HardwareFencePanel", () => {
+describe("FencePanel", () => {
   it("calls onSwap when clicking physical switch button", () => {
     const onSwap = vi.fn();
     render(
-      <HardwareFencePanel
+      <FencePanel
         fence={{ phase: "Prepare", progress: 0.2, queue_depth: 8, message: "prepare" }}
         hardware={{ backend: "simulated-hal-ffi", queue_depth: 8, online: true }}
         onSwap={onSwap}

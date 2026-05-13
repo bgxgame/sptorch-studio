@@ -11,7 +11,7 @@ interface Props {
 
 const ordered = ["Prepare", "WaitFence", "Swap", "Commit", "Done"];
 
-export default function HardwareFencePanel({ fence, hardware, onSwap, swapping }: Props) {
+export default function FencePanel({ fence, hardware, onSwap, swapping }: Props) {
   const phase = fence?.phase ?? "Idle";
 
   return (
@@ -19,7 +19,7 @@ export default function HardwareFencePanel({ fence, hardware, onSwap, swapping }
       <div className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Cpu size={18} className="text-emerald-300" />
-          <h2 className="text-sm font-semibold text-slate-100">Hardware Fence Panel</h2>
+          <h2 className="text-sm font-semibold text-slate-100">Fence Panel</h2>
         </div>
         <button
           onClick={onSwap}

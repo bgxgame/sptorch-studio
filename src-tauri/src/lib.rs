@@ -1,21 +1,39 @@
 pub mod engine_bridge;
+pub mod task_manager;
 
 use std::sync::{Arc, RwLock};
 
 use engine_bridge::{
     bootstrap_default_storage, get_engine_status, start_evolution_stream, trigger_atomic_swap, AppState, EngineBridge,
 };
+use task_manager::{
+    cancel_task, get_runtime_resources, get_task_logs, list_task_commands, list_tasks, start_task, TaskManager,
+};
+use tauri::Manager;
 
 pub fn run() {
     let storage = Arc::new(RwLock::new(bootstrap_default_storage()));
     let bridge = Arc::new(EngineBridge::new(storage));
 
     tauri::Builder::default()
-        .manage(AppState { bridge })
+        .setup(move |app| {
+            let tasks = Arc::new(TaskManager::new(&app.handle())?);
+            app.manage(AppState {
+                bridge: bridge.clone(),
+                tasks,
+            });
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             get_engine_status,
             start_evolution_stream,
-            trigger_atomic_swap
+            trigger_atomic_swap,
+            list_task_commands,
+            list_tasks,
+            get_task_logs,
+            get_runtime_resources,
+            start_task,
+            cancel_task
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

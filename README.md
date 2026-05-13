@@ -2,191 +2,31 @@
 
 ## 中文
 
-SPTorch Studio 是面向 AI 训练生态、AI 运行时生态、可观测生态和可进化模型的 IDE 平台。
+SPTorch Studio 是 SPTorch 生态的桌面观测台。它不试图变成一个「AI IDE 平台」，目标更收敛：在一块屏幕上同时看到模型版本、tensor 布局、metrics 流和硬件 fence/swap 的状态，并能本地跑几条白名单 dev 任务。
 
-它不是一个简单的 Dashboard，也不是一个普通代码编辑器。它的目标是成为 AI 工程从创建、训练、观测、演化、部署到回滚的统一工作台。
+## 当前形态
 
-## 产品愿景
+只有桌面端。Tauri shell + React 前端 + Rust 后端桥接到 SPTorch 的 versioning / hal / live-evolution / hal-ffi crate。没有 CLI，没有远程 Agent，没有插件系统 —— 这些目前都不在范围里。
 
-SPTorch Studio 希望成为 AI 系统时代的基础开发入口，类似 ESP-IDF 之于嵌入式开发，但面向 AI 场景进一步统一：
+## 信息架构
 
-- 模型状态
-- 训练状态
-- 运行时状态
-- 硬件状态
-- Tensor 版本
-- 可观测事件
-- 部署与回滚流程
-- 模型演化策略
+- **左侧**：两个 section
+  - Launchpad —— 模板入口、资源/会话状态、最近工作区
+  - Observatory —— 主观测台
+- **顶部**：版本徽章（global / active / layers）+ 全局 Swap 按钮
+- **Observatory** 内嵌四个 tab：Metrics / Versions / Tensors / Hardware
+- **底部抽屉**：Dev Tasks（白名单命令 + 任务队列 + 实时日志，默认折叠）
 
-AI 时代的 IDE 不应该只理解源码。它还应该理解模型、数据、参数版本、Tensor 布局、硬件队列、推理运行时和线上状态。
+设计原则：sidebar 只放真正有内容的页面，所有二级视图收进 tab，全局动作收进顶栏，不阻塞主区的内容收进抽屉。
 
-## 产品形态
+## 一等公民
 
-SPTorch Studio 应该由三个协同部分组成：
+Studio 把这几个对象当作主体在 UI 里展示：
 
-1. 桌面 IDE
-   - 项目工作区
-   - 模型实验室
-   - Runtime 控制中心
-   - Tensor 检查器
-   - Version Graph
-   - 可观测控制台
-
-2. CLI 工具链
-   - 新建项目
-   - 环境诊断
-   - 训练与运行
-   - Profile
-   - 部署
-   - 回滚
-
-3. Runtime Agent
-   - 事件采集
-   - Tensor Snapshot
-   - 硬件状态
-   - Fence / Swap 信号
-   - 模型演化数据
-
-核心产品闭环是：
-
-`project -> train -> observe -> evolve -> deploy -> rollback -> inspect`
-
-## 首页信息架构
-
-当前应用首页会逐步演化为 AI IDE 工作台，而不是孤立监控页。
-
-建议的信息架构：
-
-- 左侧导航
-  - Workspace
-  - Model Lab
-  - Runtime Center
-  - Observability
-  - Tensor Inspector
-  - Version Graph
-  - Toolchain
-  - Deployments
-
-- 顶部状态栏
-  - 当前工程
-  - 全局版本
-  - 活跃版本
-  - Runtime 状态
-  - 运行入口
-  - Console / Doctor 入口
-
-- 工作区首页
-  - Project
-  - Train
-  - Observe
-  - Evolve
-  - Deploy
-
-- Runtime Observatory
-  - Metrics Stream
-  - Hardware Fence
-  - Tensor Memory Map
-  - Autograd Version Graph
-
-这个首页的目标是让用户一打开应用就知道：这里不是单一图表面板，而是完整的 AI 工程控制台。
-
-## 差异化方向
-
-SPTorch Studio 的核心差异是把以下对象做成一等公民：
-
-- Version，而不只是 Git commit
-- Tensor，而不只是文件
-- Runtime signal，而不只是日志
-- Hardware backend，而不只是环境变量
-- Hot swap / rollback，而不只是重启
-- Model evolution，而不只是离线训练
-
-平台应该帮助用户回答三个问题：
-
-- 模型现在是什么状态？
-- 运行时和硬件现在发生了什么？
-- 这个版本能否安全演化、部署或回滚？
-
-## 核心模块
-
-- Project Workspace
-  - 打开和管理 SPTorch 工程
-  - 跟踪模型配置、实验和产物
-
-- Model Lab
-  - 训练流程
-  - 实验对比
-  - Metrics 检查
-  - Checkpoint 和版本追踪
-
-- Runtime Center
-  - 实时执行状态
-  - Queue depth
-  - Backend health
-  - Swap / Fence 控制
-
-- Observability Console
-  - Metrics stream
-  - 异常检测
-  - 历史时间线
-  - 事件关联
-
-- Tensor Inspector
-  - Shape / stride / device / dtype
-  - Active / shadow buffer
-  - Layout snapshot
-
-- Version Graph
-  - Version chain
-  - Commit reason
-  - Parent relationship
-  - Replayable history
-
-- Toolchain Manager
-  - SDK / version 管理
-  - 环境诊断
-  - Backend discovery
-  - 本地与远程运行时检测
-
-## 协议方向
-
-长期架构应该围绕共享协议层展开，让 Studio、Runtime、Agent、CLI 和 SPTorch Core 使用同一套语言。
-
-建议协议域：
-
-- Event schema
-- Runtime command schema
-- Tensor snapshot schema
-- Model version schema
-- Hardware state schema
-- Deployment schema
-- Diagnostic schema
-
-这样 IDE 不会只是“调用框架”，而是和 SPTorch 原生生态共同维护同一套运行时事实。
-
-## 当前状态
-
-当前仓库已经具备早期基础：
-
-- Tauri 桌面壳
-- Rust backend bridge
-- Live event streaming
-- Version commit tracking
-- Hardware fence simulation
-- Tensor snapshot display
-- Metrics visualization
-- AI IDE 首页信息架构雏形
-
-下一阶段需要从“可视化 Demo”升级成“平台内核”：
-
-- Workspace model
-- Command bus
-- Task system
-- Runtime session manager
-- Shared protocol crate
-- CLI toolchain
-- Plugin host
+- Version —— 不是 git commit，是 SPTorch 的 version chain
+- Tensor —— shape / stride / device / active+shadow buffer
+- Fence / Swap —— Prepare → WaitFence → Swap → Commit → Done 的阶段机
+- Hardware backend —— 通过 HAL FFI 暴露的 backend / queue depth / online
 
 ## 开发命令
 
@@ -200,220 +40,83 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 ## 仓库结构
 
-- `src/` - React frontend
-- `src-tauri/` - Tauri backend, commands, and integration tests
-- `src/components/` - dashboard and inspector panels
-- `src/test/` - frontend tests
+```
+src/
+  App.tsx                      shell composition
+  api.ts                       Tauri invoke + event listen
+  types.ts                     共享 DTO 类型
+  hooks/
+    useEvolutionStream.ts      metrics / commit / fence / hardware 订阅
+    useDevTasks.ts             dev task 命令、列表、日志、资源
+  layout/
+    Sidebar.tsx                左侧两段导航
+    TopBar.tsx                 headline + 版本徽章 + Swap
+    TasksDrawer.tsx            底部可折叠 dev task 抽屉
+    LiveSignals.tsx            policy / metrics / hardware 摘要卡
+  pages/
+    LaunchpadPage.tsx          启动台
+    ObservatoryPage.tsx        4-tab 主观测台
+  components/                  独立可复用面板
+    MetricsStream.tsx          loss / grad / scale 折线 + 累积进度 + version timeline
+    VersionGraph.tsx           ReactFlow 版本链
+    TensorMap.tsx              tensor 列表 + stride 可视化 + active/shadow ptr
+    FencePanel.tsx             fence 阶段机 + 物理切换按钮
+    DevTasksPanel.tsx          白名单命令 / 任务队列 / 实时日志
+src-tauri/src/
+  lib.rs                       Tauri builder + 命令注册
+  engine_bridge.rs             SPTorch live-evolution 桥接 + storage 镜像
+  task_manager.rs              SQLite 持久化的 dev task runner
+```
 
 ## SPTorch 依赖
 
-Studio 通过 Git dependencies 接入 SPTorch 生态：
+通过 git 接入 SPTorch 生态：
 
 ```toml
-sptorch-core-tensor = { git = "https://github.com/sptorch/sptorch.git", branch = "main" }
+sptorch-core-tensor   = { git = "https://github.com/sptorch/sptorch.git", branch = "main" }
 sptorch-live-evolution = { git = "https://github.com/sptorch/sptorch.git", branch = "main" }
-sptorch-hal = { git = "https://github.com/sptorch/sptorch.git", branch = "main" }
+sptorch-hal           = { git = "https://github.com/sptorch/sptorch.git", branch = "main" }
+sptorch-hal-ffi       = { git = "https://github.com/sptorch/sptorch.git", branch = "main" }
+sptorch-optim         = { git = "https://github.com/sptorch/sptorch.git", branch = "main" }
+sptorch-versioning    = { git = "https://github.com/sptorch/sptorch.git", branch = "main" }
 ```
 
-## 下一阶段里程碑
+## 路线图
 
-1. Workspace and project model
-2. Command bus and task system
-3. Runtime session management
-4. CLI toolchain
-5. Deployment and rollback flow
-6. Plugin architecture
-7. Shared protocol crate
+按「先把现有四个观测点做透」排序：
+
+1. Rollback —— Version Graph 上能回退到任意 commit
+2. Replayable history —— 把历史 metrics / fence 事件持久化并回放
+3. 异常时间线 —— 在 Metrics tab 上叠加 fence / commit 事件
+4. Tensor diff —— 同一 tensor 在两个 version 间的 layout / pointer 变化
+
+故意没列：CLI、远程 Agent、插件系统、共享 protocol crate、deployment 流水线。等 Observatory 能稳定回答「这个 version 安全吗」之后再考虑外延。
 
 ---
 
 ## English
 
-SPTorch Studio is an IDE platform for AI training, AI runtime operations, observability, and evolvable models.
+SPTorch Studio is the desktop observatory for the SPTorch runtime. It does not try to be an "AI IDE platform". The scope is narrower: see version chain, tensor layout, metrics stream, and hardware fence/swap on one screen, plus run a small whitelist of local dev tasks.
 
-It is not just a dashboard, and it is not just a code editor. Its goal is to become the unified workspace where AI projects are created, trained, observed, evolved, deployed, and rolled back.
+## Current shape
 
-## Product Vision
+Desktop only. Tauri shell + React frontend + Rust backend bridged to SPTorch's versioning / hal / live-evolution / hal-ffi crates. No CLI, no remote agent, no plugin system — none of those are in scope.
 
-SPTorch Studio aims to become the development entry point for AI systems, similar to what ESP-IDF is for embedded development, while going further for AI by unifying:
+## Information architecture
 
-- model state
-- training state
-- runtime state
-- hardware state
-- tensor versions
-- observability events
-- deployment and rollback flows
-- model evolution strategies
+- **Sidebar**: two sections — Launchpad and Observatory.
+- **Top bar**: version badges (global / active / layers) and a global Swap button.
+- **Observatory** has four tabs: Metrics / Versions / Tensors / Hardware.
+- **Bottom drawer**: Dev Tasks (whitelist commands, task queue, live logs), collapsed by default.
 
-An IDE for the AI era should understand more than source code. It should also understand models, data, parameter versions, tensor layouts, hardware queues, inference runtimes, and production state.
+Design rule: only keep sections in the sidebar that have real content. Push secondary views into tabs, push global actions into the top bar, and push non-blocking utilities into the drawer.
 
-## Product Shape
+## First-class objects
 
-SPTorch Studio should grow into three connected surfaces:
-
-1. Desktop IDE
-   - project workspace
-   - model lab
-   - runtime center
-   - tensor inspector
-   - version graph
-   - observability console
-
-2. CLI Toolchain
-   - project creation
-   - environment diagnostics
-   - training and running
-   - profiling
-   - deployment
-   - rollback
-
-3. Runtime Agent
-   - event collection
-   - tensor snapshots
-   - hardware status
-   - fence / swap signals
-   - model evolution data
-
-The core product loop is:
-
-`project -> train -> observe -> evolve -> deploy -> rollback -> inspect`
-
-## Home Information Architecture
-
-The application home should evolve into an AI IDE workspace instead of an isolated monitoring page.
-
-Recommended information architecture:
-
-- Left navigation
-  - Workspace
-  - Model Lab
-  - Runtime Center
-  - Observability
-  - Tensor Inspector
-  - Version Graph
-  - Toolchain
-  - Deployments
-
-- Top status bar
-  - current project
-  - global version
-  - active version
-  - runtime status
-  - run entry
-  - console / doctor entry
-
-- Workspace home
-  - Project
-  - Train
-  - Observe
-  - Evolve
-  - Deploy
-
-- Runtime Observatory
-  - Metrics Stream
-  - Hardware Fence
-  - Tensor Memory Map
-  - Autograd Version Graph
-
-The goal is for users to immediately understand that this is a full AI engineering control surface, not a single chart dashboard.
-
-## Differentiation
-
-SPTorch Studio treats these concepts as first-class citizens:
-
-- versions, not only Git commits
-- tensors, not only files
-- runtime signals, not only logs
-- hardware backends, not only environment variables
-- hot swap / rollback, not only restart
-- model evolution, not only offline training
-
-The platform should help users answer three questions:
-
-- What state is the model in right now?
-- What is happening in the runtime and hardware right now?
-- Can this version be safely evolved, deployed, or rolled back?
-
-## Core Modules
-
-- Project Workspace
-  - open and manage SPTorch projects
-  - track model configs, experiments, and artifacts
-
-- Model Lab
-  - training workflows
-  - experiment comparison
-  - metrics inspection
-  - checkpoint and version tracking
-
-- Runtime Center
-  - live execution state
-  - queue depth
-  - backend health
-  - swap / fence control
-
-- Observability Console
-  - metrics stream
-  - anomaly detection
-  - history timelines
-  - event correlation
-
-- Tensor Inspector
-  - shape / stride / device / dtype
-  - active / shadow buffer
-  - layout snapshots
-
-- Version Graph
-  - version chain
-  - commit reasons
-  - parent relationships
-  - replayable history
-
-- Toolchain Manager
-  - SDK / version management
-  - environment diagnostics
-  - backend discovery
-  - local and remote runtime checks
-
-## Protocol Direction
-
-The long-term architecture should be centered on a shared protocol layer so that Studio, Runtime, Agent, CLI, and SPTorch Core speak the same language.
-
-Suggested protocol domains:
-
-- event schema
-- runtime command schema
-- tensor snapshot schema
-- model version schema
-- hardware state schema
-- deployment schema
-- diagnostic schema
-
-This keeps the IDE from being only a framework caller. Instead, it shares the same runtime truth with the native SPTorch ecosystem.
-
-## Current State
-
-The current repository already includes an early foundation:
-
-- Tauri desktop shell
-- Rust backend bridge
-- live event streaming
-- version commit tracking
-- hardware fence simulation
-- tensor snapshot display
-- metrics visualization
-- early AI IDE home information architecture
-
-The next step is to move from a visualization demo to a real platform core:
-
-- workspace model
-- command bus
-- task system
-- runtime session manager
-- shared protocol crate
-- CLI toolchain
-- plugin host
+- Version — the SPTorch version chain, not git commits.
+- Tensor — shape, stride, device, active and shadow buffer.
+- Fence / swap — the Prepare → WaitFence → Swap → Commit → Done state machine.
+- Hardware backend — backend, queue depth, and online status surfaced through HAL FFI.
 
 ## Development
 
@@ -425,30 +128,17 @@ cargo check --manifest-path src-tauri/Cargo.toml
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
-## Repository Layout
+## Repository layout
 
-- `src/` - React frontend
-- `src-tauri/` - Tauri backend, commands, and integration tests
-- `src/components/` - dashboard and inspector panels
-- `src/test/` - frontend tests
+See the Chinese section above — same tree, same descriptions.
 
-## SPTorch Dependency
+## Roadmap
 
-Studio depends on the SPTorch ecosystem through Git dependencies:
+In order of "deepen what's already there":
 
-```toml
-sptorch-core-tensor = { git = "https://github.com/sptorch/sptorch.git", branch = "main" }
-sptorch-live-evolution = { git = "https://github.com/sptorch/sptorch.git", branch = "main" }
-sptorch-hal = { git = "https://github.com/sptorch/sptorch.git", branch = "main" }
-```
+1. Rollback — let the version graph roll back to any commit.
+2. Replayable history — persist and replay metrics / fence events.
+3. Anomaly timeline — overlay fence / commit events on the metrics tab.
+4. Tensor diff — show layout / pointer changes between two versions of the same tensor.
 
-## Next Milestones
-
-1. Workspace and project model
-2. Command bus and task system
-3. Runtime session management
-4. CLI toolchain
-5. Deployment and rollback flow
-6. Plugin architecture
-7. Shared protocol crate
-
+Explicitly out: CLI, remote agent, plugin system, shared protocol crate, deployment pipeline. These are revisited once the observatory can reliably answer "is this version safe?".

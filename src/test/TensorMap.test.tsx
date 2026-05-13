@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
-import MemorySnapshotPanel from "../components/MemorySnapshotPanel";
+import TensorMap from "../components/TensorMap";
 
-describe("MemorySnapshotPanel", () => {
+describe("TensorMap", () => {
   it("renders selected tensor details including active/shadow ptr", () => {
     render(
-      <MemorySnapshotPanel
+      <TensorMap
         tensors={[
           {
             tensor_id: "t0",
@@ -32,11 +32,11 @@ describe("MemorySnapshotPanel", () => {
   });
 
   it("auto-selects first tensor when list appears after mount", () => {
-    const { rerender } = render(<MemorySnapshotPanel tensors={[]} />);
+    const { rerender } = render(<TensorMap tensors={[]} />);
     expect(screen.getByText("No tensor selected")).toBeInTheDocument();
 
     rerender(
-      <MemorySnapshotPanel
+      <TensorMap
         tensors={[
           {
             tensor_id: "late",

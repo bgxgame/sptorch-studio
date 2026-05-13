@@ -15,6 +15,8 @@ use sptorch_versioning::{
 };
 use tauri::Emitter;
 
+use crate::task_manager::TaskManager;
+
 pub struct EngineBridge {
     pub storage: Arc<RwLock<VersionedStorage>>,
     stream_started: AtomicBool,
@@ -144,6 +146,7 @@ impl EngineBridge {
 
 pub struct AppState {
     pub bridge: Arc<EngineBridge>,
+    pub tasks: Arc<TaskManager>,
 }
 
 #[tauri::command]

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import VersionedDashboard from "../components/VersionedDashboard";
+import MetricsStream from "../components/MetricsStream";
 
 vi.mock("echarts", () => {
   const setOption = vi.fn();
@@ -10,10 +10,10 @@ vi.mock("echarts", () => {
   };
 });
 
-describe("VersionedDashboard", () => {
+describe("MetricsStream", () => {
   it("shows accumulation and scale warning when fluctuation exceeds threshold", () => {
     render(
-      <VersionedDashboard
+      <MetricsStream
         metrics={[
           {
             ts_ms: 1,

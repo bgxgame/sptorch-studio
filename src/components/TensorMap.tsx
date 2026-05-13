@@ -11,7 +11,7 @@ function strideBars(strides: number[]) {
   return strides.map((s, idx) => ({ idx, ratio: Math.max(4, (s / max) * 100), val: s }));
 }
 
-export default function MemorySnapshotPanel({ tensors }: Props) {
+export default function TensorMap({ tensors }: Props) {
   const [selected, setSelected] = useState<string | null>(tensors[0]?.tensor_id ?? null);
   React.useEffect(() => {
     if (!selected && tensors.length > 0) {
@@ -29,7 +29,7 @@ export default function MemorySnapshotPanel({ tensors }: Props) {
     <section className="rounded-2xl border border-slate-700/50 bg-slate-900/50 p-4">
       <div className="mb-3 flex items-center gap-2">
         <MemoryStick size={18} className="text-violet-300" />
-        <h2 className="text-sm font-semibold text-slate-100">Tensor Memory Map</h2>
+        <h2 className="text-sm font-semibold text-slate-100">Tensor Map</h2>
       </div>
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[280px_1fr]">

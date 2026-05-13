@@ -64,9 +64,47 @@ export interface HardwareState {
   online: boolean;
 }
 
+export type TaskStatus = "Queued" | "Running" | "Succeeded" | "Failed" | "Canceled";
+
+export interface TaskCommandDto {
+  command_id: string;
+  label: string;
+  description: string;
+  resource: string;
+}
+
+export interface TaskDto {
+  task_id: number;
+  command_id: string;
+  label: string;
+  resource: string;
+  status: TaskStatus;
+  exit_code?: number | null;
+  started_at_ms?: number | null;
+  finished_at_ms?: number | null;
+}
+
+export interface TaskLogDto {
+  task_id: number;
+  ts_ms: number;
+  stream: string;
+  line: string;
+}
+
+export interface RuntimeResourceDto {
+  name: string;
+  status: string;
+  detail: string;
+  queue_depth: number;
+  online: boolean;
+}
+
 export const EVENTS = {
   METRICS: "studio://metrics",
   VERSION_COMMIT: "studio://version-commit",
   FENCE: "studio://fence",
-  HARDWARE: "studio://hardware-state"
+  HARDWARE: "studio://hardware-state",
+  TASK_UPDATED: "studio://task-updated",
+  TASK_LOG: "studio://task-log",
+  RUNTIME_RESOURCE_STATE: "studio://runtime-resource-state"
 } as const;
