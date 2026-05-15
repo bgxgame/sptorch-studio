@@ -8,12 +8,13 @@ import {
   SessionSummaryDto,
   VersionNode
 } from "../types";
+import type { FenceEvent } from "./useEvolutionStream";
 
 export interface DecodedSession {
   summary: SessionPayloadDto["summary"];
   metrics: EvolutionMetrics[];
   commits: VersionNode[];
-  fenceEvents: Array<{ ts_ms: number; fence: FenceState }>;
+  fenceEvents: FenceEvent[];
 }
 
 export interface History {
@@ -38,7 +39,7 @@ function decodePayload<T>(raw: string): T | null {
 export function decodeSession(payload: SessionPayloadDto): DecodedSession {
   const metrics: EvolutionMetrics[] = [];
   const commits: VersionNode[] = [];
-  const fenceEvents: Array<{ ts_ms: number; fence: FenceState }> = [];
+  const fenceEvents: FenceEvent[] = [];
 
   for (const event of payload.events as RecordedEvent[]) {
     switch (event.kind) {

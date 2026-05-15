@@ -54,7 +54,11 @@ export default function HistoryView({ history }: Props) {
           <>
             <SessionHeader summary={selected.summary} fenceCount={selected.fenceEvents.length} />
             <section className="grid grid-cols-1 gap-3 xl:grid-cols-[1.2fr_0.8fr]">
-              <MetricsStream metrics={selected.metrics} commits={selected.commits} />
+              <MetricsStream
+                metrics={selected.metrics}
+                commits={selected.commits}
+                fenceEvents={selected.fenceEvents}
+              />
               <VersionGraph
                 commits={selected.commits}
                 activeVersion={selected.summary.max_version ?? null}

@@ -9,21 +9,30 @@ import {
 } from "../api";
 import { EngineStatusDto, EvolutionMetrics, FenceState, HardwareState, VersionNode } from "../types";
 
+export interface FenceEvent {
+  ts_ms: number;
+  fence: FenceState;
+}
+
 export interface EvolutionStream {
   status: EngineStatusDto | null;
   metrics: EvolutionMetrics[];
   commits: VersionNode[];
   fence: FenceState | null;
+  fenceEvents: FenceEvent[];
   hardware: HardwareState | null;
   swapping: boolean;
   setSwapping: (v: boolean) => void;
 }
+
+const FENCE_HISTORY_CAP = 64;
 
 export function useEvolutionStream(): EvolutionStream {
   const [status, setStatus] = useState<EngineStatusDto | null>(null);
   const [metrics, setMetrics] = useState<EvolutionMetrics[]>([]);
   const [commits, setCommits] = useState<VersionNode[]>([]);
   const [fence, setFence] = useState<FenceState | null>(null);
+  const [fenceEvents, setFenceEvents] = useState<FenceEvent[]>([]);
   const [hardware, setHardware] = useState<HardwareState | null>(null);
   const [swapping, setSwapping] = useState(false);
 
@@ -63,6 +72,14 @@ export function useEvolutionStream(): EvolutionStream {
 
       unlistenFence = await onFence((f) => {
         setFence(f);
+        setFenceEvents((prev) => {
+          const last = prev.at(-1);
+          if (last && last.fence.phase === f.phase && last.fence.message === f.message) {
+            return prev;
+          }
+          const next = [...prev, { ts_ms: Date.now(), fence: f }];
+          return next.length > FENCE_HISTORY_CAP ? next.slice(next.length - FENCE_HISTORY_CAP) : next;
+        });
         if (f.phase === "Done" || f.phase === "Error") {
           setSwapping(false);
         }
@@ -81,5 +98,5 @@ export function useEvolutionStream(): EvolutionStream {
     };
   }, []);
 
-  return { status, metrics, commits, fence, hardware, swapping, setSwapping };
+  return { status, metrics, commits, fence, fenceEvents, hardware, swapping, setSwapping };
 }

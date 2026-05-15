@@ -168,6 +168,34 @@ describe("useEvolutionStream", () => {
     await waitFor(() => expect(result.current.swapping).toBe(false));
   });
 
+  it("records distinct fence transitions while deduping repeats and capping history at 64", async () => {
+    const { result } = renderHook(() => useEvolutionStream());
+    await waitFor(() => expect(fenceHandler).toBeTruthy());
+
+    act(() => {
+      fenceHandler?.({ phase: "Prepare", progress: 0.1, queue_depth: 1, message: "p" });
+      fenceHandler?.({ phase: "Prepare", progress: 0.2, queue_depth: 1, message: "p" });
+      fenceHandler?.({ phase: "Swap", progress: 0.5, queue_depth: 1, message: "s" });
+      fenceHandler?.({ phase: "Done", progress: 1, queue_depth: 0, message: "ok" });
+    });
+
+    await waitFor(() => {
+      expect(result.current.fenceEvents.map((e) => e.fence.phase)).toEqual(["Prepare", "Swap", "Done"]);
+    });
+
+    act(() => {
+      for (let i = 0; i < 80; i++) {
+        const phase = i % 2 === 0 ? "Prepare" : "Swap";
+        fenceHandler?.({ phase, progress: 0.1, queue_depth: 0, message: `m${i}` });
+      }
+    });
+
+    await waitFor(() => {
+      expect(result.current.fenceEvents.length).toBeLessThanOrEqual(64);
+      expect(result.current.fenceEvents.at(-1)?.fence.message).toMatch(/m\d+/);
+    });
+  });
+
   it("mirrors hardware events to state", async () => {
     const { result } = renderHook(() => useEvolutionStream());
     await waitFor(() => expect(hardwareHandler).toBeTruthy());

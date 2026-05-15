@@ -67,6 +67,7 @@ const defaultProps = {
     { version_id: 3, parent_version: 2, committed_at_ms: 3, reason: "c3" }
   ] as VersionNode[],
   fence: null,
+  fenceEvents: [] as Array<{ ts_ms: number; fence: { phase: string; progress: number; queue_depth: number; message: string } }>,
   hardware: null,
   swapping: false,
   onSwap: () => undefined,

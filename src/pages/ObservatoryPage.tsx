@@ -3,6 +3,7 @@ import FencePanel from "../components/FencePanel";
 import MetricsStream from "../components/MetricsStream";
 import TensorMap from "../components/TensorMap";
 import VersionGraph from "../components/VersionGraph";
+import type { FenceEvent } from "../hooks/useEvolutionStream";
 import type { History } from "../hooks/useHistory";
 import LiveSignals from "../layout/LiveSignals";
 import { EngineStatusDto, EvolutionMetrics, FenceState, HardwareState, VersionNode } from "../types";
@@ -17,6 +18,7 @@ interface Props {
   metrics: EvolutionMetrics[];
   commits: VersionNode[];
   fence: FenceState | null;
+  fenceEvents: FenceEvent[];
   hardware: HardwareState | null;
   swapping: boolean;
   onSwap: () => Promise<void> | void;
@@ -40,6 +42,7 @@ export default function ObservatoryPage({
   metrics,
   commits,
   fence,
+  fenceEvents,
   hardware,
   swapping,
   onSwap,
@@ -90,7 +93,7 @@ export default function ObservatoryPage({
       default:
         return (
           <section className="grid grid-cols-1 gap-4 xl:grid-cols-[1.2fr_0.8fr]">
-            <MetricsStream metrics={metrics} commits={commits} />
+            <MetricsStream metrics={metrics} commits={commits} fenceEvents={fenceEvents} />
             <LiveSignals metrics={metrics} hardware={hardware} policies={policies} />
           </section>
         );

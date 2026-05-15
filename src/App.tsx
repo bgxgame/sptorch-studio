@@ -64,6 +64,7 @@ export default function App() {
             metrics={stream.metrics}
             commits={stream.commits}
             fence={stream.fence}
+            fenceEvents={stream.fenceEvents}
             hardware={stream.hardware}
             swapping={stream.swapping}
             onSwap={handleSwap}
