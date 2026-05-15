@@ -14,6 +14,8 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 import {
   getEngineStatus,
+  listSessionSummaries,
+  loadSession,
   onFence,
   onHardware,
   onMetrics,
@@ -47,6 +49,16 @@ describe("api bridge", () => {
     await rollbackToVersion(2);
 
     expect(invokeMock).toHaveBeenCalledWith("rollback_to_version", { targetVersion: 2 });
+  });
+
+  it("passes sessionId through to load_session and exposes list_session_summaries", async () => {
+    invokeMock.mockResolvedValue([]);
+    await listSessionSummaries();
+    expect(invokeMock).toHaveBeenCalledWith("list_session_summaries");
+
+    invokeMock.mockResolvedValue({ summary: {}, events: [] });
+    await loadSession(42);
+    expect(invokeMock).toHaveBeenCalledWith("load_session", { sessionId: 42 });
   });
 
   it("registers listeners on expected studio event channels", async () => {

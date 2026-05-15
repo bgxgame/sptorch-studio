@@ -1,12 +1,14 @@
-import { Activity, Boxes, Cpu, GitBranch, LayoutDashboard } from "lucide-react";
+import { Activity, Boxes, Cpu, GitBranch, History as HistoryIcon, LayoutDashboard } from "lucide-react";
 import FencePanel from "../components/FencePanel";
 import MetricsStream from "../components/MetricsStream";
 import TensorMap from "../components/TensorMap";
 import VersionGraph from "../components/VersionGraph";
+import type { History } from "../hooks/useHistory";
 import LiveSignals from "../layout/LiveSignals";
 import { EngineStatusDto, EvolutionMetrics, FenceState, HardwareState, VersionNode } from "../types";
+import HistoryView from "./HistoryView";
 
-export type ObservatoryTab = "metrics" | "versions" | "tensors" | "hardware";
+export type ObservatoryTab = "metrics" | "versions" | "tensors" | "hardware" | "history";
 
 interface Props {
   activeTab: ObservatoryTab;
@@ -20,13 +22,15 @@ interface Props {
   onSwap: () => Promise<void> | void;
   onRollback: (targetVersion: number) => Promise<void>;
   rollbackError: string | null;
+  history: History;
 }
 
 const tabs: Array<{ id: ObservatoryTab; label: string; icon: typeof LayoutDashboard }> = [
   { id: "metrics", label: "Metrics", icon: Activity },
   { id: "versions", label: "Versions", icon: GitBranch },
   { id: "tensors", label: "Tensors", icon: Boxes },
-  { id: "hardware", label: "Hardware", icon: Cpu }
+  { id: "hardware", label: "Hardware", icon: Cpu },
+  { id: "history", label: "History", icon: HistoryIcon }
 ];
 
 export default function ObservatoryPage({
@@ -40,7 +44,8 @@ export default function ObservatoryPage({
   swapping,
   onSwap,
   onRollback,
-  rollbackError
+  rollbackError,
+  history
 }: Props) {
   const policies = status?.layer_policies ?? [];
 
@@ -79,6 +84,8 @@ export default function ObservatoryPage({
             <LiveSignals metrics={metrics} hardware={hardware} policies={policies} />
           </section>
         );
+      case "history":
+        return <HistoryView history={history} />;
       case "metrics":
       default:
         return (

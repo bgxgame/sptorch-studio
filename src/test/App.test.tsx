@@ -47,6 +47,8 @@ const getEngineStatusMock = vi.fn();
 const startEvolutionStreamMock = vi.fn();
 const triggerAtomicSwapMock = vi.fn();
 const rollbackToVersionMock = vi.fn();
+const listSessionSummariesMock = vi.fn();
+const loadSessionMock = vi.fn();
 const listTaskCommandsMock = vi.fn();
 const listTasksMock = vi.fn();
 const getTaskLogsMock = vi.fn();
@@ -96,6 +98,8 @@ vi.mock("../api", () => ({
   startEvolutionStream: (...args: unknown[]) => startEvolutionStreamMock(...args),
   triggerAtomicSwap: (...args: unknown[]) => triggerAtomicSwapMock(...args),
   rollbackToVersion: (...args: unknown[]) => rollbackToVersionMock(...args),
+  listSessionSummaries: (...args: unknown[]) => listSessionSummariesMock(...args),
+  loadSession: (...args: unknown[]) => loadSessionMock(...args),
   listTaskCommands: (...args: unknown[]) => listTaskCommandsMock(...args),
   listTasks: (...args: unknown[]) => listTasksMock(...args),
   getTaskLogs: (...args: unknown[]) => getTaskLogsMock(...args),
@@ -154,6 +158,22 @@ describe("App event flow", () => {
       parent_version: 3,
       committed_at_ms: 99,
       reason: "rollback_to_v2"
+    });
+    listSessionSummariesMock.mockResolvedValue([]);
+    loadSessionMock.mockResolvedValue({
+      summary: {
+        session_id: 1,
+        started_at_ms: 1,
+        ended_at_ms: 2,
+        event_count: 0,
+        metrics_count: 0,
+        commit_count: 0,
+        fence_count: 0,
+        min_version: null,
+        max_version: null,
+        last_reason: null
+      },
+      events: []
     });
     listTaskCommandsMock.mockResolvedValue([
       { command_id: "npm_test", label: "npm run test", description: "Run frontend Vitest suite", resource: "Local CPU Runtime" },
@@ -416,6 +436,72 @@ describe("App event flow", () => {
     });
     await waitFor(() => {
       expect(screen.getByTestId("version-graph")).toHaveTextContent("rollback-error:version 2 not in chain");
+    });
+  });
+
+  it("loads the History tab, lists session summaries, and selects one", async () => {
+    listSessionSummariesMock.mockResolvedValue([
+      {
+        session_id: 7,
+        started_at_ms: 1000,
+        ended_at_ms: 5000,
+        event_count: 4,
+        metrics_count: 2,
+        commit_count: 1,
+        fence_count: 1,
+        min_version: 2,
+        max_version: 2,
+        last_reason: "step_2"
+      }
+    ]);
+    loadSessionMock.mockResolvedValue({
+      summary: {
+        session_id: 7,
+        started_at_ms: 1000,
+        ended_at_ms: 5000,
+        event_count: 1,
+        metrics_count: 1,
+        commit_count: 0,
+        fence_count: 0,
+        min_version: null,
+        max_version: null,
+        last_reason: null
+      },
+      events: [
+        {
+          session_id: 7,
+          seq: 0,
+          ts_ms: 1,
+          kind: "metrics",
+          payload_json: JSON.stringify({
+            ts_ms: 1,
+            loss: 0.5,
+            grad_norm: 0.1,
+            grad_scale_factor: 1,
+            accum_current: 0,
+            accum_target: 4,
+            version_id: 1,
+            fence: null
+          })
+        }
+      ]
+    });
+
+    render(<App />);
+    await screen.findByText("global v1");
+    await waitFor(() => expect(listSessionSummariesMock).toHaveBeenCalled());
+
+    await goToObservatoryTab(/History/i);
+    const sessionBtn = await screen.findByRole("button", { name: /#7/ });
+
+    await act(async () => {
+      fireEvent.click(sessionBtn);
+    });
+
+    await waitFor(() => {
+      expect(loadSessionMock).toHaveBeenCalledWith(7);
+      expect(screen.getByText(/Session #7/)).toBeInTheDocument();
+      expect(screen.getByTestId("metrics-stream")).toHaveTextContent("metrics-count:1");
     });
   });
 });

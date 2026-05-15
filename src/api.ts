@@ -7,6 +7,8 @@ import {
   FenceState,
   HardwareState,
   RuntimeResourceDto,
+  SessionPayloadDto,
+  SessionSummaryDto,
   TaskCommandDto,
   TaskDto,
   TaskLogDto,
@@ -27,6 +29,14 @@ export async function triggerAtomicSwap(): Promise<void> {
 
 export async function rollbackToVersion(targetVersion: number): Promise<VersionNode> {
   return invoke<VersionNode>("rollback_to_version", { targetVersion });
+}
+
+export async function listSessionSummaries(): Promise<SessionSummaryDto[]> {
+  return invoke<SessionSummaryDto[]>("list_session_summaries");
+}
+
+export async function loadSession(sessionId: number): Promise<SessionPayloadDto> {
+  return invoke<SessionPayloadDto>("load_session", { sessionId });
 }
 
 export async function listTaskCommands(): Promise<TaskCommandDto[]> {

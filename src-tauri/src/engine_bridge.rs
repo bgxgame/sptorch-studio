@@ -15,6 +15,7 @@ use sptorch_versioning::{
 };
 use tauri::Emitter;
 
+use crate::event_store::EventStore;
 use crate::task_manager::TaskManager;
 
 pub struct EngineBridge {
@@ -168,6 +169,7 @@ impl EngineBridge {
 pub struct AppState {
     pub bridge: Arc<EngineBridge>,
     pub tasks: Arc<TaskManager>,
+    pub events: Arc<EventStore>,
 }
 
 #[tauri::command]
@@ -181,27 +183,35 @@ pub async fn start_evolution_stream(app: tauri::AppHandle, state: tauri::State<'
         return Ok(());
     }
 
+    let session_id = state.events.start_session()?;
+
     let hw = state.bridge.hardware_state_snapshot();
+    let _ = state.events.record_hardware(session_id, &hw);
     let _ = app.emit(EVENT_HARDWARE_STATE, hw);
 
     let mut rx = subscribe_live_events();
     let bridge = state.bridge.clone();
+    let events = state.events.clone();
     let _ = ensure_runtime_started();
 
     tauri::async_runtime::spawn(async move {
         while let Ok(evt) = rx.recv().await {
             match evt {
                 LiveEvolutionEvent::Metrics(m) => {
+                    let _ = events.record_metrics(session_id, &m);
                     let _ = app.emit(EVENT_METRICS, m);
                 }
                 LiveEvolutionEvent::VersionCommit(v) => {
                     let _ = bridge.apply_commit_node(&v);
+                    let _ = events.record_version_commit(session_id, &v);
                     let _ = app.emit(EVENT_VERSION_COMMIT, v);
                 }
                 LiveEvolutionEvent::Fence(f) => {
+                    let _ = events.record_fence(session_id, &f);
                     let _ = app.emit(EVENT_FENCE, f);
                 }
                 LiveEvolutionEvent::HardwareState(h) => {
+                    let _ = events.record_hardware(session_id, &h);
                     let _ = app.emit(EVENT_HARDWARE_STATE, h);
                 }
             }

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { rollbackToVersion, triggerAtomicSwap } from "./api";
 import { useDevTasks } from "./hooks/useDevTasks";
 import { useEvolutionStream } from "./hooks/useEvolutionStream";
+import { useHistory } from "./hooks/useHistory";
 import Sidebar, { SectionId, sections } from "./layout/Sidebar";
 import TasksDrawer from "./layout/TasksDrawer";
 import TopBar from "./layout/TopBar";
@@ -16,6 +17,7 @@ export default function App() {
 
   const stream = useEvolutionStream();
   const devTasks = useDevTasks();
+  const history = useHistory();
 
   const activeSectionConfig = sections.find((item) => item.id === activeSection) ?? sections[0];
   const policies = stream.status?.layer_policies ?? [];
@@ -67,6 +69,7 @@ export default function App() {
             onSwap={handleSwap}
             onRollback={handleRollback}
             rollbackError={rollbackError}
+            history={history}
           />
         ) : (
           <LaunchpadPage

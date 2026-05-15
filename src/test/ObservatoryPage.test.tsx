@@ -71,7 +71,17 @@ const defaultProps = {
   swapping: false,
   onSwap: () => undefined,
   onRollback: async () => undefined,
-  rollbackError: null as string | null
+  rollbackError: null as string | null,
+  history: {
+    summaries: [],
+    selectedSessionId: null,
+    selected: null,
+    loadingSummaries: false,
+    loadingSession: false,
+    error: null,
+    refresh: vi.fn().mockResolvedValue(undefined),
+    selectSession: vi.fn().mockResolvedValue(undefined)
+  }
 };
 
 describe("ObservatoryPage", () => {
@@ -119,6 +129,20 @@ describe("ObservatoryPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /rollback-2/i }));
     expect(onRollback).toHaveBeenCalledWith(2);
+  });
+
+  it("history tab renders the HistoryView body", () => {
+    const selectSession = vi.fn().mockResolvedValue(undefined);
+    render(
+      <ObservatoryPage
+        activeTab="history"
+        onChangeTab={() => undefined}
+        {...defaultProps}
+        history={{ ...defaultProps.history, selectSession }}
+      />
+    );
+    expect(screen.getByText(/暂无历史 session/i)).toBeInTheDocument();
+    expect(screen.getByText(/Sessions/)).toBeInTheDocument();
   });
 
   it("marks the active tab with aria-pressed", () => {

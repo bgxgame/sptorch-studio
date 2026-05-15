@@ -99,6 +99,34 @@ export interface RuntimeResourceDto {
   online: boolean;
 }
 
+export type RecordedEventKind = "metrics" | "version_commit" | "fence" | "hardware";
+
+export interface RecordedEvent {
+  session_id: number;
+  seq: number;
+  ts_ms: number;
+  kind: RecordedEventKind;
+  payload_json: string;
+}
+
+export interface SessionSummaryDto {
+  session_id: number;
+  started_at_ms: number;
+  ended_at_ms?: number | null;
+  event_count: number;
+  metrics_count: number;
+  commit_count: number;
+  fence_count: number;
+  min_version?: number | null;
+  max_version?: number | null;
+  last_reason?: string | null;
+}
+
+export interface SessionPayloadDto {
+  summary: SessionSummaryDto;
+  events: RecordedEvent[];
+}
+
 export const EVENTS = {
   METRICS: "studio://metrics",
   VERSION_COMMIT: "studio://version-commit",
