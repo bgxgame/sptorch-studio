@@ -1,6 +1,7 @@
+use std::collections::{BTreeMap, HashSet};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    Arc, RwLock,
+    Arc, Mutex, RwLock,
 };
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -18,10 +19,13 @@ use tauri::Emitter;
 use crate::event_store::EventStore;
 use crate::task_manager::TaskManager;
 
+const TENSOR_HISTORY_CAP: usize = 64;
+
 pub struct EngineBridge {
     pub storage: Arc<RwLock<VersionedStorage>>,
     stream_started: AtomicBool,
     hardware_backend: Option<Arc<FfiBackend>>,
+    tensor_history: Mutex<BTreeMap<u64, Vec<TensorLayoutSnapshot>>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -33,16 +37,99 @@ pub struct EngineStatusDto {
     pub tensors: Vec<TensorLayoutSnapshot>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TensorDiffEntry {
+    pub tensor_id: String,
+    pub before: Option<TensorLayoutSnapshot>,
+    pub after: Option<TensorLayoutSnapshot>,
+    pub changed_fields: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TensorDiffDto {
+    pub from_version: u64,
+    pub to_version: u64,
+    pub entries: Vec<TensorDiffEntry>,
+}
+
+fn compute_changed_fields(
+    before: Option<&TensorLayoutSnapshot>,
+    after: Option<&TensorLayoutSnapshot>,
+) -> Vec<String> {
+    match (before, after) {
+        (None, None) => Vec::new(),
+        (None, Some(_)) => vec!["__added__".to_string()],
+        (Some(_), None) => vec!["__removed__".to_string()],
+        (Some(a), Some(b)) => {
+            let mut changed = Vec::new();
+            if a.shape != b.shape {
+                changed.push("shape".to_string());
+            }
+            if a.strides != b.strides {
+                changed.push("strides".to_string());
+            }
+            if a.offset != b.offset {
+                changed.push("offset".to_string());
+            }
+            if a.numel != b.numel {
+                changed.push("numel".to_string());
+            }
+            if a.dtype != b.dtype {
+                changed.push("dtype".to_string());
+            }
+            if a.device != b.device {
+                changed.push("device".to_string());
+            }
+            if a.pointers.active_ptr != b.pointers.active_ptr {
+                changed.push("active_ptr".to_string());
+            }
+            if a.pointers.shadow_ptr != b.pointers.shadow_ptr {
+                changed.push("shadow_ptr".to_string());
+            }
+            if a.pointers.active_version != b.pointers.active_version {
+                changed.push("active_version".to_string());
+            }
+            if a.pointers.shadow_version != b.pointers.shadow_version {
+                changed.push("shadow_version".to_string());
+            }
+            changed
+        }
+    }
+}
+
 impl EngineBridge {
     pub fn new(storage: Arc<RwLock<VersionedStorage>>) -> Self {
         let hardware_backend = std::env::var("SPTORCH_HAL_LIB")
             .ok()
             .and_then(|path| FfiBackend::load(path).ok())
             .map(Arc::new);
-        Self {
+        let bridge = Self {
             storage,
             stream_started: AtomicBool::new(false),
             hardware_backend,
+            tensor_history: Mutex::new(BTreeMap::new()),
+        };
+        bridge.snapshot_initial_tensors();
+        bridge
+    }
+
+    fn snapshot_initial_tensors(&self) {
+        if let Ok(snap) = self.storage.read().map(|g| g.clone()) {
+            self.record_tensor_snapshot(snap.active_version, snap.tensors.clone());
+        }
+    }
+
+    fn record_tensor_snapshot(&self, version: u64, tensors: Vec<TensorLayoutSnapshot>) {
+        let Ok(mut history) = self.tensor_history.lock() else {
+            return;
+        };
+        history.insert(version, tensors);
+        while history.len() > TENSOR_HISTORY_CAP {
+            let oldest = match history.keys().next().copied() {
+                Some(k) => k,
+                None => break,
+            };
+            history.remove(&oldest);
         }
     }
 
@@ -70,6 +157,9 @@ impl EngineBridge {
         }
         guard.global_version = guard.global_version.max(node.version_id);
         guard.active_version = node.version_id;
+        let snapshot = guard.tensors.clone();
+        drop(guard);
+        self.record_tensor_snapshot(node.version_id, snapshot);
         Ok(())
     }
 
@@ -85,6 +175,9 @@ impl EngineBridge {
             reason: reason.into(),
         };
         guard.chain.push(node.clone());
+        let snapshot = guard.tensors.clone();
+        drop(guard);
+        self.record_tensor_snapshot(node.version_id, snapshot);
         Ok(node)
     }
 
@@ -106,7 +199,64 @@ impl EngineBridge {
             reason: format!("rollback_to_v{target}"),
         };
         guard.chain.push(node.clone());
+        let snapshot = guard.tensors.clone();
+        drop(guard);
+        self.record_tensor_snapshot(node.version_id, snapshot);
         Ok(node)
+    }
+
+    pub fn tensor_snapshot_for(&self, version: u64) -> Option<Vec<TensorLayoutSnapshot>> {
+        self.tensor_history.lock().ok().and_then(|h| h.get(&version).cloned())
+    }
+
+    pub fn diff_tensors(
+        &self,
+        from_version: u64,
+        to_version: u64,
+        tensor_id: Option<&str>,
+    ) -> Result<TensorDiffDto, String> {
+        if from_version == to_version {
+            return Err(format!("from and to are the same version ({from_version})"));
+        }
+        let from = self
+            .tensor_snapshot_for(from_version)
+            .ok_or_else(|| format!("no tensor snapshot for v{from_version}"))?;
+        let to = self
+            .tensor_snapshot_for(to_version)
+            .ok_or_else(|| format!("no tensor snapshot for v{to_version}"))?;
+
+        let mut ids: Vec<String> = from
+            .iter()
+            .map(|t| t.tensor_id.clone())
+            .chain(to.iter().map(|t| t.tensor_id.clone()))
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        ids.sort();
+        if let Some(filter) = tensor_id {
+            ids.retain(|id| id == filter);
+        }
+
+        let entries = ids
+            .into_iter()
+            .map(|id| {
+                let before = from.iter().find(|t| t.tensor_id == id).cloned();
+                let after = to.iter().find(|t| t.tensor_id == id).cloned();
+                let changed = compute_changed_fields(before.as_ref(), after.as_ref());
+                TensorDiffEntry {
+                    tensor_id: id,
+                    before,
+                    after,
+                    changed_fields: changed,
+                }
+            })
+            .collect();
+
+        Ok(TensorDiffDto {
+            from_version,
+            to_version,
+            entries,
+        })
     }
 
     pub fn trigger_atomic_swap_simulated(&self) -> Result<Vec<FenceState>, String> {
@@ -233,6 +383,18 @@ pub async fn rollback_to_version(
 }
 
 #[tauri::command]
+pub async fn get_tensor_diff(
+    from_version: u64,
+    to_version: u64,
+    tensor_id: Option<String>,
+    state: tauri::State<'_, AppState>,
+) -> Result<TensorDiffDto, String> {
+    state
+        .bridge
+        .diff_tensors(from_version, to_version, tensor_id.as_deref())
+}
+
+#[tauri::command]
 pub async fn trigger_atomic_swap(app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> Result<(), String> {
     let fence_states = state.bridge.trigger_atomic_swap_simulated()?;
 
@@ -309,6 +471,144 @@ mod tests {
         assert_eq!(count, 1);
         assert_eq!(guard.global_version, 7);
         assert_eq!(guard.active_version, 7);
+    }
+
+    fn mutate_storage_tensor(bridge: &EngineBridge, mutator: impl FnOnce(&mut TensorLayoutSnapshot)) -> String {
+        let mut guard = bridge.storage.write().expect("storage write");
+        let target = guard.tensors.first_mut().expect("at least one tensor");
+        mutator(target);
+        target.tensor_id.clone()
+    }
+
+    #[test]
+    fn test_tensor_snapshot_recorded_on_commit_and_rollback() {
+        let bridge = EngineBridge::new(Arc::new(RwLock::new(bootstrap_default_storage())));
+        let initial_active = bridge.snapshot_status().expect("snap").active_version;
+        let baseline = bridge
+            .tensor_snapshot_for(initial_active)
+            .expect("baseline snapshot");
+        assert!(!baseline.is_empty());
+
+        let mutated_id = mutate_storage_tensor(&bridge, |t| {
+            t.pointers.active_ptr = "arc:active-v2".to_string();
+        });
+        let v2 = bridge.commit_version("step_2").expect("commit v2");
+
+        mutate_storage_tensor(&bridge, |t| {
+            t.shape = vec![4, 8];
+            t.strides = vec![8, 1];
+            t.numel = 32;
+        });
+        let v3 = bridge.commit_version("step_3").expect("commit v3");
+
+        let snap_v2 = bridge.tensor_snapshot_for(v2.version_id).expect("snap v2");
+        let snap_v3 = bridge.tensor_snapshot_for(v3.version_id).expect("snap v3");
+        let baseline_target = baseline
+            .iter()
+            .find(|t| t.tensor_id == mutated_id)
+            .expect("baseline target");
+        let v2_target = snap_v2
+            .iter()
+            .find(|t| t.tensor_id == mutated_id)
+            .expect("v2 target");
+        let v3_target = snap_v3
+            .iter()
+            .find(|t| t.tensor_id == mutated_id)
+            .expect("v3 target");
+        assert_ne!(v2_target.pointers.active_ptr, baseline_target.pointers.active_ptr);
+        assert_eq!(v3_target.shape, vec![4, 8]);
+        assert_eq!(v3_target.numel, 32);
+
+        let rolled = bridge
+            .rollback_to_version(v2.version_id)
+            .expect("rollback");
+        let snap_rolled = bridge
+            .tensor_snapshot_for(rolled.version_id)
+            .expect("snap rolled");
+        let rolled_target = snap_rolled
+            .iter()
+            .find(|t| t.tensor_id == mutated_id)
+            .expect("rolled target");
+        assert_eq!(rolled_target.shape, v3_target.shape);
+    }
+
+    #[test]
+    fn test_diff_lists_changed_fields_between_versions() {
+        let bridge = EngineBridge::new(Arc::new(RwLock::new(bootstrap_default_storage())));
+        let initial_active = bridge.snapshot_status().expect("snap").active_version;
+        let mutated_id = mutate_storage_tensor(&bridge, |t| {
+            t.shape = vec![2, 8];
+            t.strides = vec![8, 1];
+            t.numel = 16;
+            t.pointers.active_ptr = "arc:next".to_string();
+        });
+        let v2 = bridge.commit_version("step").expect("commit");
+
+        let diff = bridge
+            .diff_tensors(initial_active, v2.version_id, None)
+            .expect("diff");
+        assert_eq!(diff.from_version, initial_active);
+        assert_eq!(diff.to_version, v2.version_id);
+        let entry = diff
+            .entries
+            .iter()
+            .find(|e| e.tensor_id == mutated_id)
+            .expect("mutated tensor entry");
+        for field in ["shape", "strides", "numel", "active_ptr"] {
+            assert!(
+                entry.changed_fields.iter().any(|f| f == field),
+                "expected '{field}' in {:?}",
+                entry.changed_fields
+            );
+        }
+        for other in diff.entries.iter().filter(|e| e.tensor_id != mutated_id) {
+            assert!(
+                other.changed_fields.is_empty(),
+                "unrelated tensor '{}' should be unchanged but got {:?}",
+                other.tensor_id,
+                other.changed_fields
+            );
+        }
+    }
+
+    #[test]
+    fn test_diff_filters_by_tensor_id_and_returns_empty_for_unknown() {
+        let bridge = EngineBridge::new(Arc::new(RwLock::new(bootstrap_default_storage())));
+        let initial_active = bridge.snapshot_status().expect("snap").active_version;
+        mutate_storage_tensor(&bridge, |t| {
+            t.numel += 1;
+        });
+        let v2 = bridge.commit_version("nudge").expect("commit");
+
+        let known_id = bridge
+            .tensor_snapshot_for(initial_active)
+            .unwrap()
+            .first()
+            .unwrap()
+            .tensor_id
+            .clone();
+
+        let diff = bridge
+            .diff_tensors(initial_active, v2.version_id, Some(&known_id))
+            .expect("diff filtered");
+        assert_eq!(diff.entries.len(), 1);
+        assert_eq!(diff.entries[0].tensor_id, known_id);
+
+        let empty = bridge
+            .diff_tensors(initial_active, v2.version_id, Some("does-not-exist"))
+            .expect("diff missing");
+        assert!(empty.entries.is_empty());
+    }
+
+    #[test]
+    fn test_diff_rejects_same_version_or_unknown_versions() {
+        let bridge = EngineBridge::new(Arc::new(RwLock::new(bootstrap_default_storage())));
+        let active = bridge.snapshot_status().expect("snap").active_version;
+        let same = bridge.diff_tensors(active, active, None).expect_err("same");
+        assert!(same.contains("same version"));
+
+        let missing = bridge.diff_tensors(active, 999, None).expect_err("missing");
+        assert!(missing.contains("no tensor snapshot"));
     }
 }
 

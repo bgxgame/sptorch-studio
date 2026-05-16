@@ -49,6 +49,7 @@ const triggerAtomicSwapMock = vi.fn();
 const rollbackToVersionMock = vi.fn();
 const listSessionSummariesMock = vi.fn();
 const loadSessionMock = vi.fn();
+const getTensorDiffMock = vi.fn();
 const listTaskCommandsMock = vi.fn();
 const listTasksMock = vi.fn();
 const getTaskLogsMock = vi.fn();
@@ -100,6 +101,7 @@ vi.mock("../api", () => ({
   rollbackToVersion: (...args: unknown[]) => rollbackToVersionMock(...args),
   listSessionSummaries: (...args: unknown[]) => listSessionSummariesMock(...args),
   loadSession: (...args: unknown[]) => loadSessionMock(...args),
+  getTensorDiff: (...args: unknown[]) => getTensorDiffMock(...args),
   listTaskCommands: (...args: unknown[]) => listTaskCommandsMock(...args),
   listTasks: (...args: unknown[]) => listTasksMock(...args),
   getTaskLogs: (...args: unknown[]) => getTaskLogsMock(...args),
@@ -174,6 +176,11 @@ describe("App event flow", () => {
         last_reason: null
       },
       events: []
+    });
+    getTensorDiffMock.mockResolvedValue({
+      from_version: 1,
+      to_version: 2,
+      entries: []
     });
     listTaskCommandsMock.mockResolvedValue([
       { command_id: "npm_test", label: "npm run test", description: "Run frontend Vitest suite", resource: "Local CPU Runtime" },

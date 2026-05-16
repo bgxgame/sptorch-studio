@@ -119,6 +119,34 @@ fn test_rollback_rejects_unknown_and_current_version() {
 }
 
 #[test]
+fn test_tensor_diff_round_trip_through_commit_chain() {
+    let bridge = make_bridge();
+    let v1 = bridge.snapshot_status().expect("snap").active_version;
+
+    let target_id = {
+        let mut guard = bridge.storage.write().expect("write");
+        let target = guard.tensors.first_mut().expect("tensor");
+        target.shape = vec![2, 8];
+        target.strides = vec![8, 1];
+        target.numel = 16;
+        target.pointers.active_ptr = "arc:diff-test".to_string();
+        target.tensor_id.clone()
+    };
+    let v2 = bridge.commit_version("step").expect("commit");
+
+    let diff = bridge
+        .diff_tensors(v1, v2.version_id, Some(&target_id))
+        .expect("diff");
+    assert_eq!(diff.entries.len(), 1);
+    let entry = &diff.entries[0];
+    assert!(entry.changed_fields.iter().any(|f| f == "shape"));
+    assert!(entry.changed_fields.iter().any(|f| f == "active_ptr"));
+
+    assert!(bridge.diff_tensors(v1, v1, None).is_err());
+    assert!(bridge.diff_tensors(v1, 999, None).is_err());
+}
+
+#[test]
 fn test_apply_commit_node_updates_storage() {
     let bridge = make_bridge();
     let commit = VersionNode {

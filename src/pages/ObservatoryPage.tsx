@@ -1,10 +1,12 @@
 import { Activity, Boxes, Cpu, GitBranch, History as HistoryIcon, LayoutDashboard } from "lucide-react";
 import FencePanel from "../components/FencePanel";
 import MetricsStream from "../components/MetricsStream";
+import TensorDiffPanel from "../components/TensorDiffPanel";
 import TensorMap from "../components/TensorMap";
 import VersionGraph from "../components/VersionGraph";
 import type { FenceEvent } from "../hooks/useEvolutionStream";
 import type { History } from "../hooks/useHistory";
+import type { TensorDiff } from "../hooks/useTensorDiff";
 import LiveSignals from "../layout/LiveSignals";
 import { EngineStatusDto, EvolutionMetrics, FenceState, HardwareState, VersionNode } from "../types";
 import HistoryView from "./HistoryView";
@@ -25,6 +27,7 @@ interface Props {
   onRollback: (targetVersion: number) => Promise<void>;
   rollbackError: string | null;
   history: History;
+  tensorDiff: TensorDiff;
 }
 
 const tabs: Array<{ id: ObservatoryTab; label: string; icon: typeof LayoutDashboard }> = [
@@ -48,7 +51,8 @@ export default function ObservatoryPage({
   onSwap,
   onRollback,
   rollbackError,
-  history
+  history,
+  tensorDiff
 }: Props) {
   const policies = status?.layer_policies ?? [];
 
@@ -78,6 +82,7 @@ export default function ObservatoryPage({
         return (
           <section className="grid grid-cols-1 gap-4">
             <TensorMap tensors={status?.tensors ?? []} />
+            <TensorDiffPanel tensorDiff={tensorDiff} commits={commits} />
           </section>
         );
       case "hardware":

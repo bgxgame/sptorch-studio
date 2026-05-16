@@ -127,6 +127,19 @@ export interface SessionPayloadDto {
   events: RecordedEvent[];
 }
 
+export interface TensorDiffEntry {
+  tensor_id: string;
+  before?: TensorLayoutSnapshot | null;
+  after?: TensorLayoutSnapshot | null;
+  changed_fields: string[];
+}
+
+export interface TensorDiffDto {
+  from_version: number;
+  to_version: number;
+  entries: TensorDiffEntry[];
+}
+
 export const EVENTS = {
   METRICS: "studio://metrics",
   VERSION_COMMIT: "studio://version-commit",

@@ -82,6 +82,19 @@ const defaultProps = {
     error: null,
     refresh: vi.fn().mockResolvedValue(undefined),
     selectSession: vi.fn().mockResolvedValue(undefined)
+  },
+  tensorDiff: {
+    diff: null,
+    fromVersion: null,
+    toVersion: null,
+    tensorIdFilter: null,
+    loading: false,
+    error: null,
+    setFromVersion: vi.fn(),
+    setToVersion: vi.fn(),
+    setTensorIdFilter: vi.fn(),
+    run: vi.fn().mockResolvedValue(undefined),
+    clear: vi.fn()
   }
 };
 

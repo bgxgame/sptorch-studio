@@ -5,7 +5,7 @@ pub mod task_manager;
 use std::sync::{Arc, RwLock};
 
 use engine_bridge::{
-    bootstrap_default_storage, get_engine_status, rollback_to_version, start_evolution_stream, trigger_atomic_swap, AppState, EngineBridge,
+    bootstrap_default_storage, get_engine_status, get_tensor_diff, rollback_to_version, start_evolution_stream, trigger_atomic_swap, AppState, EngineBridge,
 };
 use event_store::{list_session_summaries, load_session, EventStore};
 use task_manager::{
@@ -33,6 +33,7 @@ pub fn run() {
             start_evolution_stream,
             trigger_atomic_swap,
             rollback_to_version,
+            get_tensor_diff,
             list_session_summaries,
             load_session,
             list_task_commands,

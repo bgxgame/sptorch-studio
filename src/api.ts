@@ -12,6 +12,7 @@ import {
   TaskCommandDto,
   TaskDto,
   TaskLogDto,
+  TensorDiffDto,
   VersionNode
 } from "./types";
 
@@ -37,6 +38,18 @@ export async function listSessionSummaries(): Promise<SessionSummaryDto[]> {
 
 export async function loadSession(sessionId: number): Promise<SessionPayloadDto> {
   return invoke<SessionPayloadDto>("load_session", { sessionId });
+}
+
+export async function getTensorDiff(
+  fromVersion: number,
+  toVersion: number,
+  tensorId?: string | null
+): Promise<TensorDiffDto> {
+  return invoke<TensorDiffDto>("get_tensor_diff", {
+    fromVersion,
+    toVersion,
+    tensorId: tensorId ?? null
+  });
 }
 
 export async function listTaskCommands(): Promise<TaskCommandDto[]> {
